@@ -1,6 +1,6 @@
 # Rhino / Grasshopper on macOS
 
-> **Beta.** Tested by hand on one Rhino release, without automated coverage, and with no
+> **Beta.** Tested by hand on Rhino 8 and Rhino 9, without automated coverage, and with no
 > compatibility guarantee across Rhino point releases.
 
 Rhino 8 and later on macOS only load .NET Core plug-ins, so the Mac heads are separate projects that
@@ -14,7 +14,7 @@ FEA-124.
 
 The Mac-only sources live in `Speckle.Connectors.Rhino8.Mac` and are linked into the Rhino 9 head.
 
-Tested on Rhino 8.36 for Mac on Apple Silicon. Rhino 9, other Rhino 8 releases and Intel Macs are untested,
+Tested on Rhino 8 and Rhino 9 for Mac on Apple Silicon. Intel Macs are untested,
 and publishing on Intel likely fails: the bundled `libnironcompress.dylib` is built for `osx-arm64` only.
 
 ## Install
@@ -70,5 +70,5 @@ older transport needs. If you see a docked panel with nothing rendered in it:
 ## What isn't finished
 
 - Rhino 7 for Mac is out of scope (Mono runtime; Rhino 8 Mac is .NET Core only).
-- Beta: tested by hand on Rhino 8.36 on Apple Silicon only, with no automated tests for the Mac
+- Beta: tested by hand on Rhino 8 and Rhino 9 on Apple Silicon only, with no automated tests for the Mac
   connector.
