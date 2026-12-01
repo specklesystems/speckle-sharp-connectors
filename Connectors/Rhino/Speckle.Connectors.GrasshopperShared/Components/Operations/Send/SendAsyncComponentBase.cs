@@ -494,6 +494,11 @@ public class SendComponentWorker : WorkerInstance<SendAsyncComponentBase>
       //No need to call `done()` - GrasshopperAsyncComponent assumes immediate cancel,
       //thus it has already performed clean-up actions that would normally be done on `done()`
     }
+    catch (Exception ex) when (!Parent.UseArtifacts && SendComponentBase.IsRouteNotFound(ex))
+    {
+      RuntimeMessages.Add((GH_RuntimeMessageLevel.Error, Constants.LEGACY_PUBLISH_UNAVAILABLE_MESSAGE));
+      done();
+    }
     catch (Exception ex) when (!ex.IsFatal())
     {
       RuntimeMessages.Add((GH_RuntimeMessageLevel.Error, ex.ToFormattedString()));

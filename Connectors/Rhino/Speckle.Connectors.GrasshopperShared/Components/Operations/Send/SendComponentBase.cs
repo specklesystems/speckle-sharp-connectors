@@ -174,6 +174,24 @@ public abstract class SendComponentBase(
   /// null when all of them went through. The builder reports them as <see cref="SpeckleRelation.SOURCE_TYPE"/>
   /// results [ENG-9475].
   /// </summary>
+  /// <summary>
+  /// True when a publish failed because the server has no such route. For the deprecated components that
+  /// means a server without the objects API, where the bare "404 (Not Found)" tells the user nothing [ENG-11693].
+  /// The type is matched by name and the status read from the message: the net48 heads do not reference
+  /// System.Net.Http, and its exception has no status code there.
+  /// </summary>
+  internal static bool IsRouteNotFound(Exception? exception)
+  {
+    for (var e = exception; e != null; e = e.InnerException)
+    {
+      if (e.GetType().Name == "HttpRequestException" && e.Message.Contains("404"))
+      {
+        return true;
+      }
+    }
+    return false;
+  }
+
   internal static string? DescribeDroppedRelations(IReadOnlyList<SendConversionResult> conversionResults)
   {
     var dropped = conversionResults
@@ -338,19 +356,29 @@ public abstract class SendComponentBase(
 
     using var client = clientFactory.Create(account);
     var sendInfo = await input.Resource.GetSendInfo(client, cancellationToken).ConfigureAwait(false);
-    var (result, versionId, ingestionId) = await sendOperation
-      .Send(
-        [collectionToSend],
-        sendInfo,
-        fileName,
-        fileBytes,
-        VersionMessage,
-        progress,
-        true,
-        cancellationToken,
-        UseArtifacts
-      )
-      .ConfigureAwait(false);
+    SendOperationResult result;
+    string versionId;
+    string? ingestionId;
+    try
+    {
+      (result, versionId, ingestionId) = await sendOperation
+        .Send(
+          [collectionToSend],
+          sendInfo,
+          fileName,
+          fileBytes,
+          VersionMessage,
+          progress,
+          true,
+          cancellationToken,
+          UseArtifacts
+        )
+        .ConfigureAwait(false);
+    }
+    catch (Exception e) when (!UseArtifacts && IsRouteNotFound(e))
+    {
+      throw new SpeckleException(Constants.LEGACY_PUBLISH_UNAVAILABLE_MESSAGE);
+    }
 
     if (DescribeDroppedRelations(result.ConversionResults) is { } droppedRelations)
     {
