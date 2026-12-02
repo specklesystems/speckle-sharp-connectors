@@ -35,6 +35,10 @@ public static class Constants
     "This component publishes versions that older connectors can still read. Versions from the current Publish "
     + "component need an upgraded connector - check your collaborators before switching.";
 
+  /// <summary>Raised by the deprecated Publish components on a server that no longer takes their versions.</summary>
+  public const string LEGACY_PUBLISH_UNAVAILABLE_MESSAGE =
+    "This Publish component no longer works on this server. Replace it with the current Publish component.";
+
   /// <summary>Raised by the deprecated Load components when a version only exists as artefacts.</summary>
   public const string DEPRECATED_LOAD_FALLBACK_MESSAGE =
     "This version needs the current Load component. It has been loaded here as far as possible, but 'Properties' "

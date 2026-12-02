@@ -325,7 +325,8 @@ public class SpeckleOperationWizard
         searchText,
         workspaceId: workspaceId,
         includeImplicitAccess: true,
-        personalOnly: WorkspaceMenuHandler.IsPersonalProjects
+        // Left out unless set: a server without personal projects rejects the field [ENG-11693]
+        personalOnly: WorkspaceMenuHandler.IsPersonalProjects ? true : null
       )
     );
     ProjectMenuHandler.Projects = projects;
