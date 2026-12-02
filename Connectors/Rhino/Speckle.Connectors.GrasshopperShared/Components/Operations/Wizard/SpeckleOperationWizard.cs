@@ -325,7 +325,7 @@ public class SpeckleOperationWizard
         searchText,
         workspaceId: workspaceId,
         includeImplicitAccess: true,
-        // next has no personal projects and rejects the field, so it only goes out when it is set (ENG-11693)
+        // Left out unless set: a server without personal projects rejects the field [ENG-11693]
         personalOnly: WorkspaceMenuHandler.IsPersonalProjects ? true : null
       )
     );

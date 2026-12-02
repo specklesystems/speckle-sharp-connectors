@@ -170,21 +170,14 @@ public abstract class SendComponentBase(
   }
 
   /// <summary>
-  /// One warning for every relation the artefact builder could not write - a dangling target, a second parent - or
-  /// null when all of them went through. The builder reports them as <see cref="SpeckleRelation.SOURCE_TYPE"/>
-  /// results [ENG-9475].
+  /// True when a request failed with a 404. The type is matched by name and the status read from the message:
+  /// the net48 heads do not reference System.Net.Http, and its exception has no status code there [ENG-11693].
   /// </summary>
-  /// <summary>
-  /// True when a publish failed because the server has no such route. For the deprecated components that
-  /// means a server without the objects API, where the bare "404 (Not Found)" tells the user nothing [ENG-11693].
-  /// The type is matched by name and the status read from the message: the net48 heads do not reference
-  /// System.Net.Http, and its exception has no status code there.
-  /// </summary>
-  internal static bool IsRouteNotFound(Exception? exception)
+  internal static bool IsHttpNotFound(Exception? exception)
   {
     for (var e = exception; e != null; e = e.InnerException)
     {
-      if (e.GetType().Name == "HttpRequestException" && e.Message.Contains("404"))
+      if (e.GetType().Name == "HttpRequestException" && e.Message.Contains("404 (Not Found)"))
       {
         return true;
       }
@@ -192,6 +185,11 @@ public abstract class SendComponentBase(
     return false;
   }
 
+  /// <summary>
+  /// One warning for every relation the artefact builder could not write - a dangling target, a second parent - or
+  /// null when all of them went through. The builder reports them as <see cref="SpeckleRelation.SOURCE_TYPE"/>
+  /// results [ENG-9475].
+  /// </summary>
   internal static string? DescribeDroppedRelations(IReadOnlyList<SendConversionResult> conversionResults)
   {
     var dropped = conversionResults
@@ -375,9 +373,9 @@ public abstract class SendComponentBase(
         )
         .ConfigureAwait(false);
     }
-    catch (Exception e) when (!UseArtifacts && IsRouteNotFound(e))
+    catch (Exception e) when (!UseArtifacts && IsHttpNotFound(e))
     {
-      throw new SpeckleException(Constants.LEGACY_PUBLISH_UNAVAILABLE_MESSAGE);
+      throw new SpeckleException(Constants.LEGACY_PUBLISH_UNAVAILABLE_MESSAGE, e);
     }
 
     if (DescribeDroppedRelations(result.ConversionResults) is { } droppedRelations)
