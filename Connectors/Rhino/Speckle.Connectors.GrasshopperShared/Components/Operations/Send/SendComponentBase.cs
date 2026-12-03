@@ -170,22 +170,6 @@ public abstract class SendComponentBase(
   }
 
   /// <summary>
-  /// True when a request failed with a 404. The type is matched by name and the status read from the message:
-  /// the net48 heads do not reference System.Net.Http, and its exception has no status code there [ENG-11693].
-  /// </summary>
-  internal static bool IsHttpNotFound(Exception? exception)
-  {
-    for (var e = exception; e != null; e = e.InnerException)
-    {
-      if (e.GetType().Name == "HttpRequestException" && e.Message.Contains("404 (Not Found)"))
-      {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /// <summary>
   /// One warning for every relation the artefact builder could not write - a dangling target, a second parent - or
   /// null when all of them went through. The builder reports them as <see cref="SpeckleRelation.SOURCE_TYPE"/>
   /// results [ENG-9475].
@@ -373,7 +357,7 @@ public abstract class SendComponentBase(
         )
         .ConfigureAwait(false);
     }
-    catch (Exception e) when (!UseArtifacts && IsHttpNotFound(e))
+    catch (LegacySendUnavailableException e)
     {
       throw new SpeckleException(Constants.LEGACY_PUBLISH_UNAVAILABLE_MESSAGE, e);
     }

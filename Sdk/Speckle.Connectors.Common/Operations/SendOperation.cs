@@ -1,3 +1,4 @@
+using GraphQL;
 using Speckle.Connectors.Common.Builders;
 using Speckle.Connectors.Common.Caching;
 using Speckle.Connectors.Common.Conversion;
@@ -336,6 +337,10 @@ public sealed class SendOperation<T>(
     CancellationToken cancellationToken
   )
   {
+    if (!await HasCompleteWithVersion(sendInfo, cancellationToken))
+    {
+      throw new LegacySendUnavailableException();
+    }
     ModelIngestion ingestion = await CreateIngestion(sendInfo, fileName, fileSizeBytes, cancellationToken);
     using var ingestionScope = ActivityScope.SetTag("modelIngestionId", ingestion.id);
 
@@ -531,6 +536,44 @@ public sealed class SendOperation<T>(
         },
         cancellationToken
       );
+    }
+  }
+
+  private sealed record SchemaField(string Name);
+
+  private sealed record SchemaType(List<SchemaField>? Fields);
+
+  private sealed record SchemaTypeResponse(SchemaType? Data);
+
+  /// <summary>
+  /// Asks the server's schema whether the mutation this rail ends on still exists, before anything is converted or
+  /// uploaded: a server without it (next) fails the upload with a bare 404, which says nothing about the cause
+  /// [ENG-11693].
+  /// </summary>
+  /// <returns><see langword="false"/> only when the schema lists the ingestion mutations without it; a server that does not answer the question counts as having it</returns>
+  private static async Task<bool> HasCompleteWithVersion(SendInfo sendInfo, CancellationToken cancellationToken)
+  {
+    //language=graphql
+    const string QUERY = """
+      query IngestionMutations {
+        data: __type(name: "ProjectModelIngestionMutations") {
+          fields(includeDeprecated: true) {
+            name
+          }
+        }
+      }
+      """;
+    try
+    {
+      var response = await sendInfo.Client.ExecuteGraphQLRequest<SchemaTypeResponse>(
+        new GraphQLRequest { Query = QUERY },
+        cancellationToken
+      );
+      return response.Data?.Fields is not { } fields || fields.Any(f => f.Name == "completeWithVersion");
+    }
+    catch (Exception ex) when (!ex.IsFatal() && ex is not OperationCanceledException)
+    {
+      return true;
     }
   }
 
