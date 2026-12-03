@@ -6,7 +6,7 @@ public class SearchToolStripMenuItem
 {
   private const string SEARCH_PLACEHOLDER_TEXT = "\uD83D\uDD0D Search...";
   private readonly TimeSpan _debounce = TimeSpan.FromMilliseconds(500);
-  private DateTime _lastTime = DateTime.UtcNow;
+  private int _edits;
 
   private ToolStripControlHost SearchHost { get; set; }
   private ToolStripDropDown ParentDropDown { get; set; }
@@ -85,23 +85,27 @@ public class SearchToolStripMenuItem
 
     textBox.TextChanged += async (s, e) =>
     {
-      if (_suppressTextChanged)
+      if (_suppressTextChanged || textBox.Text == SEARCH_PLACEHOLDER_TEXT)
       {
         return;
       }
       SearchText = textBox.Text;
-      var now = DateTime.UtcNow;
-      if (now - _lastTime >= _debounce)
+      // Searches for what is in the box once typing pauses; the list must match the name a new model
+      // would be created with [ENG-12030].
+      var edit = ++_edits;
+      var text = textBox.Text;
+      await Task.Delay(_debounce);
+      if (edit == _edits)
       {
-        await _onSearchTextChanged.Invoke(textBox.Text);
+        await _onSearchTextChanged.Invoke(text);
       }
-      _lastTime = now;
     };
 
     textBox.KeyDown += (s, e) =>
     {
       if (e.KeyCode == Keys.Escape)
       {
+        _edits++;
         textBox.Text = SEARCH_PLACEHOLDER_TEXT;
         _onSearchTextChanged.Invoke("");
         e.Handled = true;
@@ -137,6 +141,7 @@ public class SearchToolStripMenuItem
     // Resets the list with empty search texts, otherwise on next menu pop up we end up with latest state
     ParentDropDown.Closed += async (sender, args) =>
     {
+      _edits++;
       // clear list only if search text is not null
       if (SearchText != null)
       {

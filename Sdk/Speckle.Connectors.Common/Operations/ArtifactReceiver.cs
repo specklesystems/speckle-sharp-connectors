@@ -65,6 +65,25 @@ public class ArtifactReceiver(
       return null;
     }
 
+    // ENG-11939: a revised version lists its property files under new names, and the reader picks each table by
+    // suffix from whatever the folder holds - a file of an earlier revision left here would be read instead.
+    var listed = new HashSet<string>(files.Select(System.IO.Path.GetFileName)!, StringComparer.OrdinalIgnoreCase);
+    foreach (var path in System.IO.Directory.EnumerateFiles(bundleDir, "*.parquet").ToList())
+    {
+      if (!listed.Contains(System.IO.Path.GetFileName(path)))
+      {
+        try
+        {
+          System.IO.File.Delete(path);
+        }
+        // Another load of this version still reads it; a file that stays is what every load had before.
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+          logger.LogInformation(ex, "Could not remove {Path} of an earlier revision.", path);
+        }
+      }
+    }
+
     logger.LogInformation(
       "Downloaded {FileCount} artefact files for version {VersionId}; parsing (preferSolids={PreferSolids}).",
       files.Count,

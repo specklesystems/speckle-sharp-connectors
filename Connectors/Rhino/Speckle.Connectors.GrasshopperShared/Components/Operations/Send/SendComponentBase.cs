@@ -338,19 +338,29 @@ public abstract class SendComponentBase(
 
     using var client = clientFactory.Create(account);
     var sendInfo = await input.Resource.GetSendInfo(client, cancellationToken).ConfigureAwait(false);
-    var (result, versionId, ingestionId) = await sendOperation
-      .Send(
-        [collectionToSend],
-        sendInfo,
-        fileName,
-        fileBytes,
-        VersionMessage,
-        progress,
-        true,
-        cancellationToken,
-        UseArtifacts
-      )
-      .ConfigureAwait(false);
+    SendOperationResult result;
+    string versionId;
+    string? ingestionId;
+    try
+    {
+      (result, versionId, ingestionId) = await sendOperation
+        .Send(
+          [collectionToSend],
+          sendInfo,
+          fileName,
+          fileBytes,
+          VersionMessage,
+          progress,
+          true,
+          cancellationToken,
+          UseArtifacts
+        )
+        .ConfigureAwait(false);
+    }
+    catch (LegacySendUnavailableException e)
+    {
+      throw new SpeckleException(Constants.LEGACY_PUBLISH_UNAVAILABLE_MESSAGE, e);
+    }
 
     if (DescribeDroppedRelations(result.ConversionResults) is { } droppedRelations)
     {

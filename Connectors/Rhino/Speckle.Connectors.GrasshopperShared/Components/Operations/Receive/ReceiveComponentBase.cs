@@ -63,6 +63,7 @@ public abstract class ReceiveComponentBase(
 {
   private IClient? _apiClient;
   private string? _lastVersionId;
+  private int? _lastVersionRevision;
   private SpeckleUrlModelResource? _lastResource;
 
   /// <summary>
@@ -153,6 +154,7 @@ public abstract class ReceiveComponentBase(
 
       // store version id for tracking
       _lastVersionId = receiveInfo.SelectedVersionId;
+      _lastVersionRevision = receiveInfo.SelectedVersionRevision;
 
       var progress = new Progress<CardProgress>(_ =>
       {
@@ -265,7 +267,7 @@ public abstract class ReceiveComponentBase(
 
     // no bundle here, so no object index - project/version id still identify the model
     collectionRebuilder.RootCollectionWrapper.SetModelContext(
-      new SpeckleModelContext(receiveInfo.ProjectId, receiveInfo.SelectedVersionId)
+      new SpeckleModelContext(receiveInfo.ProjectId, receiveInfo.SelectedVersionId, receiveInfo.SelectedVersionRevision)
     );
 
     return new ReceiveComponentOutput
@@ -302,7 +304,7 @@ public abstract class ReceiveComponentBase(
     IServiceScope scope,
     Account account,
     IClient client,
-    ReceiveInfo receiveInfo,
+    GrasshopperReceiveInfo receiveInfo,
     CancellationToken cancellationToken
   )
   {
@@ -328,7 +330,11 @@ public abstract class ReceiveComponentBase(
         new GrasshopperArtefactObjectBuilder().Build(
           bundle,
           receiveInfo.ModelName,
-          new SpeckleModelContext(receiveInfo.ProjectId, receiveInfo.SelectedVersionId)
+          new SpeckleModelContext(
+            receiveInfo.ProjectId,
+            receiveInfo.SelectedVersionId,
+            receiveInfo.SelectedVersionRevision
+          )
         );
 
       foreach (var warning in buildWarnings)
@@ -451,15 +457,22 @@ public abstract class ReceiveComponentBase(
     {
       CleanupSubscription();
     }
-    else if (context == GH_DocumentContext.Loaded && _lastResource != null && _apiClient != null)
+    else if (context == GH_DocumentContext.Loaded && _lastResource is { } resource && _lastVersionId is not null)
     {
       // Check for version changes when document reopens
       Task.Run(async () =>
       {
         try
         {
-          var receiveInfo = await _lastResource.GetReceiveInfo(_apiClient);
-          if (receiveInfo.SelectedVersionId != _lastVersionId)
+          // ENG-11939: Unloaded disposes the monitoring client, so the check cannot rely on it
+          using var scope = PriorityLoader.CreateScopeForActiveDocument();
+          if (resource.Account.GetAccount(scope) is not { } account)
+          {
+            return;
+          }
+          using var client = scope.Get<IClientFactory>().Create(account);
+          var receiveInfo = await resource.GetReceiveInfo(client).ConfigureAwait(false);
+          if (!receiveInfo.IsVersionAt(_lastVersionId, _lastVersionRevision))
           {
             RhinoApp.InvokeOnUiThread(
               (Action)

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using GraphQL;
 using Microsoft.Extensions.DependencyInjection;
 using Speckle.Connectors.Common.Extensions;
 using Speckle.Connectors.Common.Operations;
@@ -8,6 +9,7 @@ using Speckle.Sdk;
 using Speckle.Sdk.Api;
 using Speckle.Sdk.Api.GraphQL.Inputs;
 using Speckle.Sdk.Api.GraphQL.Models;
+using Speckle.Sdk.Api.GraphQL.Models.Responses;
 using Speckle.Sdk.Credentials;
 using Version = Speckle.Sdk.Api.GraphQL.Models.Version;
 
@@ -55,7 +57,8 @@ public class SpeckleOperationWizard
 
     WorkspaceMenuHandler = new WorkspaceMenuHandler(FetchWorkspaces, CreateNewWorkspace);
     ProjectMenuHandler = new ProjectMenuHandler(FetchProjects);
-    ModelMenuHandler = new ModelMenuHandler(FetchModels);
+    // The one model selector feeds Publish and Load alike, so it cannot tell which it is picking for [ENG-12030].
+    ModelMenuHandler = new ModelMenuHandler(FetchModels, CreateModel, CanCreateModel);
     if (!isSender)
     {
       VersionMenuHandler = new VersionMenuHandler(FetchVersions);
@@ -325,7 +328,8 @@ public class SpeckleOperationWizard
         searchText,
         workspaceId: workspaceId,
         includeImplicitAccess: true,
-        personalOnly: WorkspaceMenuHandler.IsPersonalProjects
+        // Left out unless set: a server without personal projects rejects the field [ENG-11693]
+        personalOnly: WorkspaceMenuHandler.IsPersonalProjects ? true : null
       )
     );
     ProjectMenuHandler.Projects = projects;
@@ -362,6 +366,88 @@ public class SpeckleOperationWizard
     ModelMenuHandler.Models = projectWithModels.models;
     return projectWithModels.models;
   }
+
+  private sealed record CreatedModel(string Id);
+
+  private sealed record CreatedDocument(List<CreatedModel>? Models);
+
+  private (string projectId, bool allowed)? _canCreateModel;
+
+  /// <summary>Whether the user may create a model in the selected project; a server that cannot say counts as yes.</summary>
+  public async Task<bool> CanCreateModel()
+  {
+    if (SelectedAccount == null || SelectedProject == null)
+    {
+      return false;
+    }
+    var projectId = SelectedProject.id;
+    if (_canCreateModel?.projectId == projectId)
+    {
+      return _canCreateModel.Value.allowed;
+    }
+    bool allowed;
+    try
+    {
+      using IClient client = _clientFactory.Create(SelectedAccount);
+      allowed = (await client.Project.GetPermissions(projectId).ConfigureAwait(true)).canCreateModel.authorized;
+    }
+    catch (Exception ex) when (!ex.IsFatal())
+    {
+      allowed = true;
+    }
+    _canCreateModel = (projectId, allowed);
+    return allowed;
+  }
+
+  /// <summary>
+  /// Creates an empty model in the selected project. A server with documents (next) only takes
+  /// <c>documents.createModel</c>; the others only <c>modelMutations.create</c> [ENG-12030].
+  /// </summary>
+  public async Task<Model> CreateModel(string name)
+  {
+    if (SelectedAccount == null || SelectedProject == null)
+    {
+      throw new SpeckleException("Select a project first");
+    }
+    var projectId = SelectedProject.id;
+    using IClient client = _clientFactory.Create(SelectedAccount);
+    string modelId;
+    try
+    {
+      //language=graphql
+      const string QUERY = """
+        mutation CreateModelDocument($input: DocumentCreateModelInput!) {
+          data: projectMutations {
+            data: documents {
+              data: createModel(input: $input) {
+                models {
+                  id
+                }
+              }
+            }
+          }
+        }
+        """;
+      var response = await client
+        .ExecuteGraphQLRequest<RequiredResponse<RequiredResponse<RequiredResponse<CreatedDocument>>>>(
+          new GraphQLRequest { Query = QUERY, Variables = new { input = new { projectId, name } } }
+        )
+        .ConfigureAwait(true);
+      modelId =
+        response.data.data.data.Models?.FirstOrDefault()?.Id
+        ?? throw new SpeckleException("The server created the model but did not return it");
+    }
+    catch (Exception ex) when (IsInvalidQuery(ex))
+    {
+      modelId = (await client.Model.Create(new CreateModelInput(name, null, projectId)).ConfigureAwait(true)).id;
+    }
+    return await client.Model.Get(modelId, projectId).ConfigureAwait(true);
+  }
+
+  private static bool IsInvalidQuery(Exception ex) =>
+    ex is SpeckleGraphQLInvalidQueryException
+    || ex is AggregateException aggregate
+      && aggregate.InnerExceptions.OfType<SpeckleGraphQLInvalidQueryException>().Any();
 
   /// <summary>
   /// Callback function to retrieve models with the search text sync
