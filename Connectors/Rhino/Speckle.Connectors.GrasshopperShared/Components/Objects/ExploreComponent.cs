@@ -166,7 +166,7 @@ public class ExploreComponent : GH_Component, IGH_VariableParameterComponent
     try
     {
       // no token to thread here - SolveInstance is synchronous on a plain GH_Component
-      graph = ArtefactGraphCache.TryGet(context.VersionId, CancellationToken.None);
+      graph = ArtefactGraphCache.TryGet(context.VersionId, context.Revision, CancellationToken.None);
     }
     catch (Exception ex) when (!ex.IsFatal())
     {

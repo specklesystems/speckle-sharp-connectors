@@ -56,6 +56,7 @@ public abstract class ReceiveAsyncComponentBase : GH_AsyncComponent<ReceiveAsync
   public string InputType { get; set; }
   public bool AutoReceive { get; set; }
   public string ReceivedVersionId { get; set; }
+  public int? ReceivedVersionRevision { get; set; }
   public ComponentState CurrentComponentState { get; set; } = ComponentState.NeedsInput;
   public bool JustPastedIn { get; set; }
   public string LastVersionDate { get; set; }
@@ -209,8 +210,8 @@ public abstract class ReceiveAsyncComponentBase : GH_AsyncComponent<ReceiveAsync
             var b = UrlModelResource.GetReceiveInfo(ApiClient);
             await b;
 
-            // Compare version ids. If they don't match, notify user or fetch data if in auto mode
-            if (b.Result.SelectedVersionId != ReceivedVersionId)
+            // Compare version ids and revisions. If they don't match, notify user or fetch data if in auto mode
+            if (!b.Result.IsVersionAt(ReceivedVersionId, ReceivedVersionRevision))
             {
               HandleNewCommit();
             }
@@ -342,6 +343,7 @@ public sealed class ReceiveComponentWorker : WorkerInstance<ReceiveAsyncComponen
   public ReceiveComponentOutput? Output { get; private set; }
 
   private List<(GH_RuntimeMessageLevel, string)> RuntimeMessages { get; } = new();
+  private GrasshopperReceiveInfo? _receiveInfo;
 
   public override WorkerInstance<ReceiveAsyncComponentBase> Duplicate(string id, CancellationToken cancellationToken)
   {
@@ -374,6 +376,12 @@ public sealed class ReceiveComponentWorker : WorkerInstance<ReceiveAsyncComponen
     if (Output?.RootObject == null)
     {
       return;
+    }
+
+    if (_receiveInfo is not null)
+    {
+      parent.ReceivedVersionId = _receiveInfo.SelectedVersionId;
+      parent.ReceivedVersionRevision = _receiveInfo.SelectedVersionRevision;
     }
 
     parent.WriteOutputs(da, Output);
@@ -440,6 +448,8 @@ public sealed class ReceiveComponentWorker : WorkerInstance<ReceiveAsyncComponen
     {
       return;
     }
+
+    _receiveInfo = receiveInfo;
 
     using var scope = PriorityLoader.CreateScopeForActiveDocument();
 
@@ -530,7 +540,11 @@ public sealed class ReceiveComponentWorker : WorkerInstance<ReceiveAsyncComponen
 
       // no bundle here, so no object index - project/version id still identify the model
       collectionRebuilder.RootCollectionWrapper.SetModelContext(
-        new SpeckleModelContext(receiveInfo.ProjectId, receiveInfo.SelectedVersionId)
+        new SpeckleModelContext(
+          receiveInfo.ProjectId,
+          receiveInfo.SelectedVersionId,
+          receiveInfo.SelectedVersionRevision
+        )
       );
 
       Output = new ReceiveComponentOutput
@@ -571,7 +585,7 @@ public sealed class ReceiveComponentWorker : WorkerInstance<ReceiveAsyncComponen
   /// none. Never throws.
   /// </summary>
   /// <remarks>Leaves RootProperties and ProxiesGoo null - neither survives into the bundle.</remarks>
-  private async Task<bool> TryLoadFromArtefacts(IServiceScope scope, ReceiveInfo receiveInfo)
+  private async Task<bool> TryLoadFromArtefacts(IServiceScope scope, GrasshopperReceiveInfo receiveInfo)
   {
     try
     {
@@ -600,7 +614,11 @@ public sealed class ReceiveComponentWorker : WorkerInstance<ReceiveAsyncComponen
         new GrasshopperArtefactObjectBuilder().Build(
           bundle,
           receiveInfo.ModelName,
-          new SpeckleModelContext(receiveInfo.ProjectId, receiveInfo.SelectedVersionId)
+          new SpeckleModelContext(
+            receiveInfo.ProjectId,
+            receiveInfo.SelectedVersionId,
+            receiveInfo.SelectedVersionRevision
+          )
         );
 
       foreach (var warning in buildWarnings)

@@ -136,11 +136,13 @@ internal static class ArtefactGraphCache
   /// The graph for <paramref name="versionId"/>, or null when its bundle is not on disk - either the version was
   /// received via the legacy path, or the temp folder has been cleared.
   /// </summary>
-  public static ArtefactGraph? TryGet(string versionId, CancellationToken cancellationToken)
+  public static ArtefactGraph? TryGet(string versionId, int? revision, CancellationToken cancellationToken)
   {
+    // ENG-11939: a revision keeps the version id and changes the property files
+    string key = revision is null ? versionId : $"{versionId}.r{revision}";
     lock (s_lock)
     {
-      if (s_cache.TryGetValue(versionId, out var cached))
+      if (s_cache.TryGetValue(key, out var cached))
       {
         return cached;
       }
@@ -152,8 +154,8 @@ internal static class ArtefactGraphCache
       }
 
       var graph = Load(dir, cancellationToken);
-      s_cache[versionId] = graph;
-      s_order.Add(versionId);
+      s_cache[key] = graph;
+      s_order.Add(key);
       if (s_order.Count > MAX_CACHED)
       {
         s_cache.Remove(s_order[0]);
