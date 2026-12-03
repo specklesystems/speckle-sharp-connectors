@@ -57,9 +57,8 @@ public class SpeckleOperationWizard
 
     WorkspaceMenuHandler = new WorkspaceMenuHandler(FetchWorkspaces, CreateNewWorkspace);
     ProjectMenuHandler = new ProjectMenuHandler(FetchProjects);
-    ModelMenuHandler = isSender
-      ? new ModelMenuHandler(FetchModels, CreateModel, CanCreateModel)
-      : new ModelMenuHandler(FetchModels);
+    // The one model selector feeds Publish and Load alike, so it cannot tell which it is picking for [ENG-12030].
+    ModelMenuHandler = new ModelMenuHandler(FetchModels, CreateModel, CanCreateModel);
     if (!isSender)
     {
       VersionMenuHandler = new VersionMenuHandler(FetchVersions);

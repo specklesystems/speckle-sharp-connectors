@@ -27,7 +27,7 @@ public class ModelMenuHandler
 
   public GhContextMenuButton ModelContextMenuButton { get; }
 
-  /// <param name="createModel">Given by a component that publishes: the menu then offers to create a model named as the search text.</param>
+  /// <param name="createModel">When given, the menu offers to create a model named as the search text.</param>
   public ModelMenuHandler(
     Func<string, Task<ResourceCollection<Model>>> fetchModels,
     Func<string, Task<Model>>? createModel = null,
