@@ -44,7 +44,9 @@ public record SpeckleUrlLatestModelVersionResource(
     ModelWithVersions model = await client
       .Model.GetWithVersions(ModelId, ProjectId, 1, null, null, cancellationToken)
       .ConfigureAwait(false);
-    Version version = model.versions.items[0];
+    Version version =
+      model.versions.items.FirstOrDefault()
+      ?? throw new SpeckleException("This model has no versions yet. Publish to it first.");
 
     var info = new GrasshopperReceiveInfo(
       client.Account,
