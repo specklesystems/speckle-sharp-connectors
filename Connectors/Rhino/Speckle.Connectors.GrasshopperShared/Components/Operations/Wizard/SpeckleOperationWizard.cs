@@ -446,7 +446,8 @@ public class SpeckleOperationWizard
 
   private static bool IsInvalidQuery(Exception ex) =>
     ex is SpeckleGraphQLInvalidQueryException
-    || ex is AggregateException aggregate && aggregate.InnerExceptions.OfType<SpeckleGraphQLInvalidQueryException>().Any();
+    || ex is AggregateException aggregate
+      && aggregate.InnerExceptions.OfType<SpeckleGraphQLInvalidQueryException>().Any();
 
   /// <summary>
   /// Callback function to retrieve models with the search text sync
