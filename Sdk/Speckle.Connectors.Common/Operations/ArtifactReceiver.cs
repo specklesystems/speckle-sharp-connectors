@@ -72,7 +72,15 @@ public class ArtifactReceiver(
     {
       if (!listed.Contains(System.IO.Path.GetFileName(path)))
       {
-        System.IO.File.Delete(path);
+        try
+        {
+          System.IO.File.Delete(path);
+        }
+        // Another load of this version still reads it; a file that stays is what every load had before.
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+          logger.LogInformation(ex, "Could not remove {Path} of an earlier revision.", path);
+        }
       }
     }
 
