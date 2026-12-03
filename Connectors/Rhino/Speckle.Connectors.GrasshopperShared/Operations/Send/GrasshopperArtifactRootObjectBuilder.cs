@@ -265,8 +265,10 @@ public class GrasshopperArtifactRootObjectBuilder(
         ctx.Pipeline.InCollection(objK, collK, ord);
         ctx.RegisterObject(appId, objK, wrapper); // a definition member has no placement of its own to relate
       }
-      ctx.Pipeline.AddProperties(
+      AddObjectProperties(
+        ctx,
         appId,
+        wrapper,
         PropertiesOf(clean),
         RootScalars(clean.speckle_type, wrapper.Name, ctx.Units, sourceType)
       );
@@ -305,8 +307,10 @@ public class GrasshopperArtifactRootObjectBuilder(
       int objK = ctx.Pipeline.InternObject(appId);
       ctx.Pipeline.InCollection(objK, collK, ord);
       ctx.RegisterObject(appId, objK, wrapper);
-      ctx.Pipeline.AddProperties(
+      AddObjectProperties(
+        ctx,
         appId,
+        wrapper,
         wrapper.DataObject.properties ?? s_emptyProps,
         RootScalars(wrapper.DataObject.speckle_type, wrapper.Name, ctx.Units, sourceType)
       );
@@ -398,8 +402,10 @@ public class GrasshopperArtifactRootObjectBuilder(
     {
       ctx.Pipeline.InCollection(objK, collK, ord);
     }
-    ctx.Pipeline.AddProperties(
+    AddObjectProperties(
+      ctx,
       appId,
+      instance,
       PropertiesOf(instance.InstanceProxy),
       RootScalars(instance.InstanceProxy.speckle_type, instance.Name, ctx.Units, "Instance (Block)")
     );
@@ -722,6 +728,53 @@ public class GrasshopperArtifactRootObjectBuilder(
 
   private static IReadOnlyDictionary<string, object?> PropertiesOf(Base @base) =>
     @base["properties"] is IReadOnlyDictionary<string, object?> props ? props : s_emptyProps;
+
+  // ENG-11940: Load hands an object out as its stored rows - root scalars beside a "properties" group. Written as
+  // the property tree again, that whole shape lands under "properties." and nests one level deeper on every loop.
+  // Each value goes back to its stored path instead, as a root row: the pipeline writes those keys verbatim, where
+  // its property walk would reshape parameter-like groups and Material Quantities a second time.
+  private static void AddObjectProperties(
+    WalkContext ctx,
+    string appId,
+    SpeckleWrapper wrapper,
+    IReadOnlyDictionary<string, object?> props,
+    KeyValuePair<string, object?>[] rootScalars
+  )
+  {
+    bool isStoredShape =
+      props.TryGetValue("speckle_type", out var storedType) && storedType is string
+      || wrapper.ObjectIndex is not null
+        && props.TryGetValue(Constants.PROPERTIES_PROP, out var group)
+        && group is IReadOnlyDictionary<string, object?>;
+    if (!isStoredShape)
+    {
+      ctx.Pipeline.AddProperties(appId, props, rootScalars);
+      return;
+    }
+
+    var rows = new List<KeyValuePair<string, object?>>(rootScalars);
+    foreach (var kv in props)
+    {
+      if (!rootScalars.Any(root => root.Key == kv.Key))
+      {
+        AddStoredRows(kv.Key, kv.Value, rows);
+      }
+    }
+    ctx.Pipeline.AddProperties(appId, s_emptyProps, rows);
+  }
+
+  private static void AddStoredRows(string path, object? value, List<KeyValuePair<string, object?>> rows)
+  {
+    if (value is IReadOnlyDictionary<string, object?> group)
+    {
+      foreach (var kv in group)
+      {
+        AddStoredRows($"{path}.{kv.Key}", kv.Value, rows);
+      }
+      return;
+    }
+    rows.Add(new(path, value));
+  }
 
   private static KeyValuePair<string, object?>[] RootScalars(
     string speckleType,
