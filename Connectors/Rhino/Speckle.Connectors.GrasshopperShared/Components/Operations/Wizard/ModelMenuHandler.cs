@@ -142,7 +142,10 @@ public class ModelMenuHandler
 
     if (_newModelName is { } name)
     {
-      searchItem?.AddMenuSeparator();
+      if (Models.items.Count > 0)
+      {
+        searchItem?.AddMenuSeparator();
+      }
       searchItem?.AddMenuItem($"Create model \"{name}\"", (_, _) => CreateAndSelect(name));
     }
   }
@@ -150,16 +153,20 @@ public class ModelMenuHandler
   // Only this click creates a model: a component that created one from an input would do so on every solution [ENG-12030].
   private async void CreateAndSelect(string name)
   {
+    Model model;
     try
     {
-      var model = await _createModel!.Invoke(name);
-      _newModelName = null;
-      OnModelSelected(model);
+      model = await _createModel!.Invoke(name);
     }
     catch (Exception ex) when (!ex.IsFatal())
     {
-      MessageBox.Show($"The model could not be created: {ex.Message}", "Speckle");
+      // The SDK wraps the server's reason (a taken name, a refusal) in an AggregateException.
+      var reason = ex is AggregateException aggregate ? aggregate.Flatten().InnerExceptions.FirstOrDefault() ?? ex : ex;
+      MessageBox.Show($"The model could not be created: {reason.Message}", "Speckle");
+      return;
     }
+    _newModelName = null;
+    OnModelSelected(model);
   }
 
   private void OnModelSelected(Model? model)

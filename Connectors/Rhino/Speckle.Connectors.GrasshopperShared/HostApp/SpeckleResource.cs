@@ -4,6 +4,7 @@ using Speckle.Connectors.Common.Operations;
 using Speckle.Connectors.GrasshopperShared.Components.Operations.Receive;
 using Speckle.Connectors.GrasshopperShared.Components.Operations.Send;
 using Speckle.Connectors.GrasshopperShared.Registration;
+using Speckle.Sdk;
 using Speckle.Sdk.Api;
 using Speckle.Sdk.Api.GraphQL.Models;
 using Speckle.Sdk.Common;
@@ -40,7 +41,9 @@ public record SpeckleUrlLatestModelVersionResource(
     ModelWithVersions model = await client
       .Model.GetWithVersions(ModelId, ProjectId, 1, null, null, cancellationToken)
       .ConfigureAwait(false);
-    Version version = model.versions.items[0];
+    Version version =
+      model.versions.items.FirstOrDefault()
+      ?? throw new SpeckleException("This model has no versions yet. Publish to it first.");
 
     var info = new GrasshopperReceiveInfo(
       client.Account,

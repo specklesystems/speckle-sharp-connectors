@@ -93,10 +93,11 @@ public class SearchToolStripMenuItem
       // Searches for what is in the box once typing pauses; the list must match the name a new model
       // would be created with [ENG-12030].
       var edit = ++_edits;
+      var text = textBox.Text;
       await Task.Delay(_debounce);
-      if (edit == _edits && !textBox.IsDisposed)
+      if (edit == _edits)
       {
-        await _onSearchTextChanged.Invoke(textBox.Text);
+        await _onSearchTextChanged.Invoke(text);
       }
     };
 
@@ -104,6 +105,7 @@ public class SearchToolStripMenuItem
     {
       if (e.KeyCode == Keys.Escape)
       {
+        _edits++;
         textBox.Text = SEARCH_PLACEHOLDER_TEXT;
         _onSearchTextChanged.Invoke("");
         e.Handled = true;
@@ -139,6 +141,7 @@ public class SearchToolStripMenuItem
     // Resets the list with empty search texts, otherwise on next menu pop up we end up with latest state
     ParentDropDown.Closed += async (sender, args) =>
     {
+      _edits++;
       // clear list only if search text is not null
       if (SearchText != null)
       {
