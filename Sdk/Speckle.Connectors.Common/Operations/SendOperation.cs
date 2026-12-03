@@ -571,7 +571,7 @@ public sealed class SendOperation<T>(
       );
       return response.Data?.Fields is not { } fields || fields.Any(f => f.Name == "completeWithVersion");
     }
-    catch (Exception ex) when (!ex.IsFatal() && ex is not OperationCanceledException)
+    catch (Exception ex) when (!ex.IsFatal() && !cancellationToken.IsCancellationRequested)
     {
       return true;
     }
