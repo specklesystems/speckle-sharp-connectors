@@ -5,6 +5,6 @@ namespace Speckle.Connectors.GrasshopperShared.Parameters;
 /// </summary>
 /// <remarks>
 /// Shared by reference across one receive. Null on canvas-authored wrappers. No account by design - if the cache is
-/// gone, the consumer asks for a reload.
+/// gone, the consumer asks for a reload. <c>Revision</c> is null when the server does not report one.
 /// </remarks>
-public sealed record SpeckleModelContext(string ProjectId, string VersionId);
+public sealed record SpeckleModelContext(string ProjectId, string VersionId, int? Revision);
