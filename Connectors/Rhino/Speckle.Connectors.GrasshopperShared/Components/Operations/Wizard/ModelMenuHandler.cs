@@ -1,3 +1,4 @@
+using Speckle.Sdk;
 using Speckle.Sdk.Api.GraphQL.Models;
 
 namespace Speckle.Connectors.GrasshopperShared.Components.Operations.Wizard;
@@ -13,6 +14,9 @@ public class ModelSelectedEventArgs(Model? model) : EventArgs
 public class ModelMenuHandler
 {
   private readonly Func<string, Task<ResourceCollection<Model>>> _fetchModels;
+  private readonly Func<string, Task<Model>>? _createModel;
+  private readonly Func<Task<bool>>? _canCreateModel;
+  private string? _newModelName;
   private ToolStripDropDown? _menu;
   private SearchToolStripMenuItem? _searchItem;
   private Model? SelectedModel { get; set; }
@@ -23,9 +27,16 @@ public class ModelMenuHandler
 
   public GhContextMenuButton ModelContextMenuButton { get; }
 
-  public ModelMenuHandler(Func<string, Task<ResourceCollection<Model>>> fetchModels)
+  /// <param name="createModel">Given by a component that publishes: the menu then offers to create a model named as the search text.</param>
+  public ModelMenuHandler(
+    Func<string, Task<ResourceCollection<Model>>> fetchModels,
+    Func<string, Task<Model>>? createModel = null,
+    Func<Task<bool>>? canCreateModel = null
+  )
   {
     _fetchModels = fetchModels;
+    _createModel = createModel;
+    _canCreateModel = canCreateModel;
     ModelContextMenuButton = new GhContextMenuButton(
       "Select Model",
       "Select Model",
@@ -65,6 +76,12 @@ public class ModelMenuHandler
   private async Task Refetch(string searchText)
   {
     Models = await _fetchModels.Invoke(searchText);
+    var name = searchText.Trim();
+    var taken = Models.items.Any(m => string.Equals(m.name, name, StringComparison.OrdinalIgnoreCase));
+    _newModelName =
+      _createModel != null && name.Length > 0 && !taken && (_canCreateModel == null || await _canCreateModel.Invoke())
+        ? name
+        : null;
     // NOTE: We shouldn't call PopulateMenu here bc it will reset the search item when search is happening, it borks the state.
     PopulateModelMenuItems(_menu!, _searchItem!);
   }
@@ -83,7 +100,9 @@ public class ModelMenuHandler
 
     if (Models.items.Count == 0)
     {
-      _searchItem.AddMenuItem("Project has no models");
+      _searchItem.AddMenuItem(
+        _createModel != null ? "Project has no models - type a name to create one" : "Project has no models"
+      );
       return true;
     }
 
@@ -119,6 +138,27 @@ public class ModelMenuHandler
         SelectedModel?.id != model.id,
         SelectedModel?.id == model.id
       );
+    }
+
+    if (_newModelName is { } name)
+    {
+      searchItem?.AddMenuSeparator();
+      searchItem?.AddMenuItem($"Create model \"{name}\"", (_, _) => CreateAndSelect(name));
+    }
+  }
+
+  // Only this click creates a model: a component that created one from an input would do so on every solution [ENG-12030].
+  private async void CreateAndSelect(string name)
+  {
+    try
+    {
+      var model = await _createModel!.Invoke(name);
+      _newModelName = null;
+      OnModelSelected(model);
+    }
+    catch (Exception ex) when (!ex.IsFatal())
+    {
+      MessageBox.Show($"The model could not be created: {ex.Message}", "Speckle");
     }
   }
 
