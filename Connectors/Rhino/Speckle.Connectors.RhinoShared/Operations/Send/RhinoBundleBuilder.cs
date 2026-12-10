@@ -12,6 +12,7 @@ using Speckle.Connectors.Rhino.HostApp.Properties;
 using Speckle.Converters.Common;
 using Speckle.Converters.Rhino;
 using Speckle.Converters.Rhino.ToSpeckle.Encoding;
+using Speckle.Converters.Rhino.ToSpeckle.Meshing;
 using Speckle.DoubleNumerics;
 using Speckle.Objects;
 using Speckle.Objects.Other;
@@ -30,6 +31,7 @@ using RhinoLayer = Rhino.DocObjects.Layer;
 using SOG = Speckle.Objects.Geometry;
 using SpecCameraView = Speckle.Bundle.Spec.CameraView;
 using SpecMaterial = Speckle.Bundle.Spec.Material;
+using SpecWrapMode = Speckle.Bundle.Spec.WrapMode;
 
 namespace Speckle.Connectors.Rhino.Operations.Send;
 
@@ -75,6 +77,7 @@ public class RhinoBundleBuilder(
   RhinoInstanceUnpacker instanceUnpacker,
   RhinoMaterialUnpacker materialUnpacker,
   RhinoColorUnpacker colorUnpacker,
+  TextureMappingScope textureMappingScope,
   PropertiesExtractor propertiesExtractor,
   IThreadContext threadContext,
   ISpeckleApplication speckleApplication,
@@ -198,6 +201,11 @@ public class RhinoBundleBuilder(
     // Render materials are keyed by material name; proxies list OBJECT ids (resolved to geometry K(s) in phase 2).
     var materials = materialUnpacker.UnpackRenderMaterials(atomicObjects, usedLayers);
 
+    // Textures are only drawable with the UVs this same setting sends.
+    var texturedMaterials = converterSettings.Current.AddVisualizationProperties
+      ? materialUnpacker.UnpackTexturedMaterials()
+      : new List<RhinoTexturedMaterial>();
+
     // By-object display colours → COLOR nodes + HAS_COLOR. Layer colours ride the layer collection nodes' argb, so pass
     // no layers here (object-level only) to avoid double-emitting them.
     var colors = colorUnpacker.UnpackColors(atomicObjects, new List<RhinoLayer>());
@@ -210,6 +218,7 @@ public class RhinoBundleBuilder(
       collectedObjects,
       layers,
       materials,
+      texturedMaterials,
       colors,
       instanceDefinitionProxies,
       groups,
@@ -353,7 +362,11 @@ public class RhinoBundleBuilder(
       return new CollectedObject(applicationId, name, sourceType, layerIndex, instanceProps, instanceProxy);
     }
 
-    Base rawGeometry = converter.Convert(rhinoObject);
+    Base rawGeometry;
+    using (textureMappingScope.Enter(rhinoObject))
+    {
+      rawGeometry = converter.Convert(rhinoObject);
+    }
     var properties = propertiesExtractor.GetProperties(rhinoObject);
     propertiesExtractor.AddGeometryProperties(properties, rawGeometry, units);
     RawEncoding? rawSolid = null;
@@ -759,8 +772,26 @@ public class RhinoBundleBuilder(
       inheritors.Add(kv.Key);
     }
 
+    var texturedSourceByKey = model.TexturedMaterials.ToDictionary(t => t.Key, StringComparer.Ordinal);
+
     foreach (var materialProxy in model.Materials)
     {
+      // Textured materials are assigned to geometry only (bundle-spec ADR-0005), so one is written when the first
+      // geometry takes it: a material that only sits on a layer or a block placement writes none.
+      BundleTexturedMaterial? textured = null;
+      void Paint(BundleGeometry g, BundleMaterial plain)
+      {
+        g.Material = plain;
+        if (
+          g.IsMesh
+          && g.TexturedMaterial is null
+          && texturedSourceByKey.TryGetValue(materialProxy.applicationId.NotNull(), out var source)
+        )
+        {
+          g.TexturedMaterial = textured ??= AddTexturedMaterial(bundle, source);
+        }
+      }
+
       var value = materialProxy.value;
       var material = bundle.GetOrAddMaterial(
         materialProxy.applicationId.NotNull(),
@@ -780,7 +811,7 @@ public class RhinoBundleBuilder(
         {
           foreach (var g in gs)
           {
-            g.Material = material;
+            Paint(g, material);
           }
         }
         else if (placedObjectIds.Contains(objectId))
@@ -798,7 +829,7 @@ public class RhinoBundleBuilder(
               {
                 foreach (var g in inheritorGs)
                 {
-                  g.Material = material;
+                  Paint(g, material);
                 }
               }
             }
@@ -878,6 +909,26 @@ public class RhinoBundleBuilder(
   // ── pure-Speckle snapshot passed from the UI thread (phase 1) to the worker thread (phase 2) ──────────
   private sealed record CollectedLayer(string Id, string Name, int? ParentIndex, int Argb);
 
+  private static BundleTexturedMaterial AddTexturedMaterial(BundleBuilder bundle, RhinoTexturedMaterial source)
+  {
+    BundleTexture? Add(RhinoTexture? t) =>
+      t is null
+        ? null
+        : bundle.GetOrAddTexture(
+          bundle.GetOrAddImage(t.Content, t.MimeType),
+          t.Transform,
+          t.ClampU ? SpecWrapMode.CLAMP : SpecWrapMode.REPEAT,
+          t.ClampV ? SpecWrapMode.CLAMP : SpecWrapMode.REPEAT
+        );
+    return bundle.GetOrAddTexturedMaterial(
+      source.Key,
+      source.Name,
+      Add(source.Diffuse).NotNull(),
+      Add(source.Roughness),
+      Add(source.Metalness)
+    );
+  }
+
   private sealed record CollectedGroup(string Id, string? Name, List<string> MemberIds);
 
   private sealed record CollectedObject(
@@ -895,6 +946,7 @@ public class RhinoBundleBuilder(
     IReadOnlyList<CollectedObject> Objects,
     IReadOnlyDictionary<int, CollectedLayer> Layers,
     IReadOnlyList<RenderMaterialProxy> Materials,
+    IReadOnlyList<RhinoTexturedMaterial> TexturedMaterials,
     IReadOnlyList<ColorProxy> Colors,
     IReadOnlyList<InstanceDefinitionProxy> Definitions,
     IReadOnlyList<CollectedGroup> Groups,
