@@ -1,6 +1,7 @@
 using Rhino.Geometry;
 using Speckle.Converters.Common;
 using Speckle.Converters.Common.Objects;
+using Speckle.Converters.Rhino.ToSpeckle.Meshing;
 using Speckle.Sdk.Common.Exceptions;
 
 namespace Speckle.Converters.Rhino.ToSpeckle.Raw;
@@ -9,10 +10,15 @@ namespace Speckle.Converters.Rhino.ToSpeckle.Raw;
 public class MeshToSpeckleConverter : ITypedConverter<RG.Mesh, SOG.Mesh>
 {
   private readonly IConverterSettingsStore<RhinoConversionSettings> _settingsStore;
+  private readonly TextureMappingScope _textureMappingScope;
 
-  public MeshToSpeckleConverter(IConverterSettingsStore<RhinoConversionSettings> settingsStore)
+  public MeshToSpeckleConverter(
+    IConverterSettingsStore<RhinoConversionSettings> settingsStore,
+    TextureMappingScope textureMappingScope
+  )
   {
     _settingsStore = settingsStore;
+    _textureMappingScope = textureMappingScope;
   }
 
   /// <summary>
@@ -53,6 +59,28 @@ public class MeshToSpeckleConverter : ITypedConverter<RG.Mesh, SOG.Mesh>
   }
 
   private SOG.Mesh ConvertMesh(RG.Mesh target)
+  {
+    // Applying a texture mapping can split vertices along its seams, so the whole mesh is read from the mapped copy.
+    RG.Mesh source = _settingsStore.Current.AddVisualizationProperties
+      ? _textureMappingScope.WithMappedTextureCoordinates(target)
+      : target;
+    try
+    {
+      SOG.Mesh converted = ConvertMeshData(source);
+      converted.area = AreaMassProperties.Compute(target)?.Area ?? 0;
+      converted.volume = target.IsClosed ? target.Volume() : 0;
+      return converted;
+    }
+    finally
+    {
+      if (!ReferenceEquals(source, target))
+      {
+        source.Dispose();
+      }
+    }
+  }
+
+  private SOG.Mesh ConvertMeshData(RG.Mesh target)
   {
     var vertexCoordinates = ConvertDoublePrecisionVertices(target);
 
@@ -112,10 +140,6 @@ public class MeshToSpeckleConverter : ITypedConverter<RG.Mesh, SOG.Mesh>
       }
     }
 
-    // get area and volume props
-    double area = AreaMassProperties.Compute(target)?.Area ?? 0;
-    double volume = target.IsClosed ? target.Volume() : 0;
-
     return new SOG.Mesh
     {
       vertices = [.. vertexCoordinates],
@@ -124,8 +148,6 @@ public class MeshToSpeckleConverter : ITypedConverter<RG.Mesh, SOG.Mesh>
       textureCoordinates = [.. textureCoordinates], // this will be empty array when setting is false
       vertexNormals = [.. vertexNormals], // this will be empty array when setting is false
       units = _settingsStore.Current.SpeckleUnits,
-      volume = volume,
-      area = area,
     };
   }
 

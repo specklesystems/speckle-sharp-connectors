@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Rhino;
 using Speckle.Converters.Common;
 using Speckle.Converters.Common.Registration;
+using Speckle.Converters.Rhino.ToSpeckle.Meshing;
 using Speckle.Sdk;
 
 namespace Speckle.Converters.Rhino;
@@ -23,6 +24,8 @@ public static class ServiceRegistration
       IConverterSettingsStore<RhinoConversionSettings>,
       ConverterSettingsStore<RhinoConversionSettings>
     >();
+
+    serviceCollection.AddScoped<TextureMappingScope>();
 
     return serviceCollection;
   }
