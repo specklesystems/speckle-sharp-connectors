@@ -7,8 +7,6 @@ public static class DesignOptionData
 {
   public const string MAIN_MODEL_NAME = "Main Model";
 
-  // rvextract writes "all" or "view" on the host model row, and only when the document has a set.
-  // "selection" is a desktop selection publish; rvextract never writes it.
   public const string SCOPE_ALL = "all";
   public const string SCOPE_VIEW = "view";
   public const string SCOPE_SELECTION = "selection";

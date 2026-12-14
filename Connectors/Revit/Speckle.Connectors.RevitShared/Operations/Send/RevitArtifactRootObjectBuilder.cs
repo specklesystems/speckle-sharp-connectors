@@ -528,7 +528,6 @@ public class RevitArtifactRootObjectBuilder(
     return objK;
   }
 
-  // Kept out of BuildBundleSync. That method is at the CA1502 limit (ENG-10901).
   private void AddDesignOptionWarnings(List<SendConversionResult> results, bool catalogueFailed)
   {
     int unreadableDesignOptions = classPropertiesExtractor.UnreadableDesignOptionElements;
@@ -558,7 +557,6 @@ public class RevitArtifactRootObjectBuilder(
 
   // Sets come from OST_DesignOptionSets, not from the elements being published, so an empty set is listed
   // and a set with no primary gets primaryOptionId 0. Host document only (ENG-10900, ENG-10901).
-  // Returns true when the list could not be read.
   private bool EmitDesignOptionCatalogue(ObjectsArtifactPipeline pipeline, DocumentToConvert documentContext)
   {
     if (documentContext.Doc.IsLinked)

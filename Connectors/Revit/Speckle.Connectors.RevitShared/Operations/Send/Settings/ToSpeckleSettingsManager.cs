@@ -159,7 +159,7 @@ public class ToSpeckleSettingsManager(
       SendAllDesignOptionsSetting.DEFAULT_VALUE,
       modelCard,
       _sendAllDesignOptionsCache,
-      "Include design options the view hides"
+      "Include every design option"
     );
 
   public AppendRoomsAndAreasMode GetAppendRoomsAndAreas(Document document, SenderModelCard modelCard) =>

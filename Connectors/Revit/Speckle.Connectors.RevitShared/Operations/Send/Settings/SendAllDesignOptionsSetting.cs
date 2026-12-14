@@ -8,9 +8,9 @@ public class SendAllDesignOptionsSetting(bool value = SendAllDesignOptionsSettin
   public const bool DEFAULT_VALUE = false;
 
   public string? Id { get; set; } = SETTING_ID;
-  public string? Title { get; set; } = "Include design options the view hides";
+  public string? Title { get; set; } = "Include every design option";
   public string? Description { get; set; } =
-    "Host elements record option name, set, and whether that option is primary, checked or not. Main Model is the name alone. This group sits beside the Design Option parameter. Checking this, on a view publish, adds model elements from options the view hides. The card's element list stays the view. Annotations stay out. A selection stays what you picked. A category publish already has every option. Linked elements are not labelled.";
+    "Checking this adds model elements from options a view hides and from options a category list leaves out. It does not change a selection. The card's element list stays as it is. Annotations stay out. Linked models are unchanged.";
   public string? Type { get; set; } = "boolean";
   public object? Value { get; set; } = value;
   public List<string>? Enum { get; set; }

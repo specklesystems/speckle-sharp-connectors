@@ -139,9 +139,9 @@ public class ClassPropertiesExtractor
     return elementProperties;
   }
 
-  // Linked documents get no group, not even Main Model. rvextract withholds link membership until
-  // link-side ids are verified: a wrong group cannot be corrected without changing data people parse
-  // (ENG-10900). An option or set that cannot be read also gets no group, rather than Main Model.
+  // Linked documents get no group, not even Main Model. A wrong group cannot be corrected without
+  // changing data people parse (ENG-10900). An option or set that cannot be read also gets no group,
+  // rather than Main Model.
   private Dictionary<string, object?>? GetDesignOption(DB.Element element)
   {
     if (element.Document.IsLinked)

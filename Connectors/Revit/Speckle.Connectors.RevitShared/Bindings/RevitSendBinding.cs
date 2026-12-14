@@ -275,13 +275,16 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
     bool applyTransform = _toSpeckleSettingsManager.GetApplyTransformSetting(document, modelCard);
     Transform? mainModelTransform = applyTransform ? referencePointTransform : null;
     bool sendAllDesignOptions = _toSpeckleSettingsManager.GetSendAllDesignOptions(document, modelCard);
-    // A view shows one option per set unless the setting appends the rest. Categories already collect
-    // every option. A selection stays the user's pick, so the setting does not widen it (ENG-10901).
-    string designOptionScope = modelCard.SendFilter switch
+    // A document collector returns the main model and the active option (the primary, unless another
+    // option is being edited). Scope "all" means every option was appended. A selection stays the pick
+    // (ENG-10901).
+    string? designOptionScope = modelCard.SendFilter switch
     {
       RevitSelectionFilter => DesignOptionData.SCOPE_SELECTION,
       RevitViewsFilter when !sendAllDesignOptions => DesignOptionData.SCOPE_VIEW,
-      _ => DesignOptionData.SCOPE_ALL,
+      RevitViewsFilter => DesignOptionData.SCOPE_ALL,
+      RevitCategoriesFilter when sendAllDesignOptions => DesignOptionData.SCOPE_ALL,
+      _ => null,
     };
     List<DocumentToConvert> documentElementContexts =
     [
@@ -350,12 +353,16 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
       );
     }
 
-    // Host document only. Drop anything the view already holds, including the option it shows.
-    if (!document.IsLinked && modelCard.SendFilter is RevitViewsFilter && sendAllDesignOptions)
+    // Host document only. The view append is every view-independent option element. A category
+    // append uses that card's categories, so it does not gain the rest of the model (ENG-10901).
+    if (!document.IsLinked && sendAllDesignOptions && modelCard.SendFilter is RevitViewsFilter or RevitCategoriesFilter)
     {
+      using ElementMulticategoryFilter? categoryLimit = modelCard.SendFilter is RevitCategoriesFilter categories
+        ? categories.SelectedCategoryFilter()
+        : null;
       var existingIds = elementsOnMainModel.Select(e => e.UniqueId).ToHashSet();
       var optionElements = await _threadContext.RunOnMainAsync(() =>
-        Task.FromResult(_designOptionsHandler.CollectDesignOptionElements(document))
+        Task.FromResult(_designOptionsHandler.CollectDesignOptionElements(document, categoryLimit))
       );
       elementsOnMainModel.AddRange(optionElements.Where(e => !existingIds.Contains(e.UniqueId)));
     }
