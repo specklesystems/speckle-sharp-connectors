@@ -264,10 +264,7 @@ public class RevitArtifactRootObjectBuilder(
       );
 
       EmitMainModelReferencePoint(pipeline, documentContext);
-      if (EmitDesignOptionCatalogue(pipeline, documentContext))
-      {
-        designOptionCatalogueFailed = true;
-      }
+      designOptionCatalogueFailed |= EmitDesignOptionCatalogue(pipeline, documentContext);
 
       using (
         converterSettings.Push(s =>
@@ -360,29 +357,7 @@ public class RevitArtifactRootObjectBuilder(
       throw new SpeckleException("Failed to convert all objects.");
     }
 
-    int unreadableDesignOptions = classPropertiesExtractor.UnreadableDesignOptionElements;
-    if (designOptionCatalogueFailed)
-    {
-      string catalogueMessage =
-        unreadableDesignOptions > 0
-          ? $"The design option list could not be read. {unreadableDesignOptions} elements have no Design Option property and were not labelled Main Model. Host elements whose option could be read still record name, set, and primary."
-          : "The design option list could not be read. Host elements whose option could be read still record name, set, and primary.";
-      results.Add(new(Status.WARNING, "design-options", "Design Option", null, new SpeckleException(catalogueMessage)));
-    }
-    else if (unreadableDesignOptions > 0)
-    {
-      results.Add(
-        new(
-          Status.WARNING,
-          "design-options",
-          "Design Option",
-          null,
-          new SpeckleException(
-            $"{unreadableDesignOptions} elements belong to a design option that could not be read. They have no Design Option property, and they were not labelled Main Model."
-          )
-        )
-      );
-    }
+    AddDesignOptionWarnings(results, designOptionCatalogueFailed);
 
     EmitValueNodes(pipeline, atomicObjectsByDocument, objectKsByPlacement);
 
@@ -551,6 +526,34 @@ public class RevitArtifactRootObjectBuilder(
     }
 
     return objK;
+  }
+
+  // Kept out of BuildBundleSync. That method is at the CA1502 limit (ENG-10901).
+  private void AddDesignOptionWarnings(List<SendConversionResult> results, bool catalogueFailed)
+  {
+    int unreadableDesignOptions = classPropertiesExtractor.UnreadableDesignOptionElements;
+    if (catalogueFailed)
+    {
+      string catalogueMessage =
+        unreadableDesignOptions > 0
+          ? $"The design option list could not be read. {unreadableDesignOptions} elements have no Design Option property and were not labelled Main Model. Host elements whose option could be read still record name, set, and primary."
+          : "The design option list could not be read. Host elements whose option could be read still record name, set, and primary.";
+      results.Add(new(Status.WARNING, "design-options", "Design Option", null, new SpeckleException(catalogueMessage)));
+    }
+    else if (unreadableDesignOptions > 0)
+    {
+      results.Add(
+        new(
+          Status.WARNING,
+          "design-options",
+          "Design Option",
+          null,
+          new SpeckleException(
+            $"{unreadableDesignOptions} elements belong to a design option that could not be read. They have no Design Option property, and they were not labelled Main Model."
+          )
+        )
+      );
+    }
   }
 
   // Sets come from OST_DesignOptionSets, not from the elements being published, so an empty set is listed
