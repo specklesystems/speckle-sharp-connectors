@@ -367,9 +367,7 @@ public class RevitArtifactRootObjectBuilder(
         unreadableDesignOptions > 0
           ? $"The design option list could not be read. {unreadableDesignOptions} elements have no Design Option property and were not labelled Main Model. Host elements whose option could be read still record name, set, and primary."
           : "The design option list could not be read. Host elements whose option could be read still record name, set, and primary.";
-      results.Add(
-        new(Status.WARNING, "design-options", "Design Option", null, new SpeckleException(catalogueMessage))
-      );
+      results.Add(new(Status.WARNING, "design-options", "Design Option", null, new SpeckleException(catalogueMessage)));
     }
     else if (unreadableDesignOptions > 0)
     {
