@@ -136,7 +136,7 @@ public class RevitToSpeckleCacheSingleton(ILogger<RevitToSpeckleCacheSingleton> 
     {
       if (materialId != ElementId.InvalidElementId.ToString())
       {
-        logger.LogError(
+        logger.LogWarning(
           "Cache inconsistency: Material proxy not found for material {MaterialId} in element {ElementId}",
           materialId,
           elementId
