@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
@@ -17,6 +18,7 @@ using Speckle.Converters.RevitShared.Extensions;
 using Speckle.Converters.RevitShared.Helpers;
 using Speckle.Converters.RevitShared.Services;
 using Speckle.Converters.RevitShared.Settings;
+using Speckle.Converters.RevitShared.ToSpeckle.Properties;
 using Speckle.DoubleNumerics;
 using Speckle.Objects;
 using Speckle.Objects.Data;
@@ -70,7 +72,8 @@ public class RevitArtifactRootObjectBuilder(
   IReferencePointConverter referencePointConverter,
   MepCenterlineExtractor mepCenterlineExtractor,
   ISpeckleApplication speckleApplication,
-  ILogger<RevitArtifactRootObjectBuilder> logger
+  ILogger<RevitArtifactRootObjectBuilder> logger,
+  ClassPropertiesExtractor classPropertiesExtractor
 ) : IArtifactRootObjectBuilder<DocumentToConvert>
 {
   public async Task<ArtifactBuildResult> BuildAndUpload(
@@ -218,6 +221,7 @@ public class RevitArtifactRootObjectBuilder(
     var cameraViews = new List<SpecCameraView>();
     var countProgress = 0;
     var skippedObjectCount = 0;
+    var designOptionCatalogueFailed = false;
 
     foreach (var documentContext in atomicObjectsByDocument)
     {
@@ -260,6 +264,10 @@ public class RevitArtifactRootObjectBuilder(
       );
 
       EmitMainModelReferencePoint(pipeline, documentContext);
+      if (EmitDesignOptionCatalogue(pipeline, documentContext))
+      {
+        designOptionCatalogueFailed = true;
+      }
 
       using (
         converterSettings.Push(s =>
@@ -350,6 +358,32 @@ public class RevitArtifactRootObjectBuilder(
     if (results.Count > 0 && results.All(x => x.Status == Status.ERROR))
     {
       throw new SpeckleException("Failed to convert all objects.");
+    }
+
+    int unreadableDesignOptions = classPropertiesExtractor.UnreadableDesignOptionElements;
+    if (designOptionCatalogueFailed)
+    {
+      string catalogueMessage =
+        unreadableDesignOptions > 0
+          ? $"The design option list could not be read. {unreadableDesignOptions} elements have no Design Option property and were not labelled Main Model. Host elements whose option could be read still record name, set, and primary."
+          : "The design option list could not be read. Host elements whose option could be read still record name, set, and primary.";
+      results.Add(
+        new(Status.WARNING, "design-options", "Design Option", null, new SpeckleException(catalogueMessage))
+      );
+    }
+    else if (unreadableDesignOptions > 0)
+    {
+      results.Add(
+        new(
+          Status.WARNING,
+          "design-options",
+          "Design Option",
+          null,
+          new SpeckleException(
+            $"{unreadableDesignOptions} elements belong to a design option that could not be read. They have no Design Option property, and they were not labelled Main Model."
+          )
+        )
+      );
     }
 
     EmitValueNodes(pipeline, atomicObjectsByDocument, objectKsByPlacement);
@@ -519,6 +553,70 @@ public class RevitArtifactRootObjectBuilder(
     }
 
     return objK;
+  }
+
+  // Sets come from OST_DesignOptionSets, not from the elements being published, so an empty set is listed
+  // and a set with no primary gets primaryOptionId 0. Host document only (ENG-10900, ENG-10901).
+  // Returns true when the list could not be read.
+  private bool EmitDesignOptionCatalogue(ObjectsArtifactPipeline pipeline, DocumentToConvert documentContext)
+  {
+    if (documentContext.Doc.IsLinked)
+    {
+      return false;
+    }
+
+    try
+    {
+      using var optionCollector = new FilteredElementCollector(documentContext.Doc);
+      var optionsBySet = optionCollector
+        .OfClass(typeof(DesignOption))
+        .Cast<DesignOption>()
+        .ToLookup(option => DesignOptionData.IdValue(DesignOptionData.SetId(option)));
+
+      using var setCollector = new FilteredElementCollector(documentContext.Doc);
+      var sets = setCollector
+        .OfCategory(BuiltInCategory.OST_DesignOptionSets)
+        .WhereElementIsNotElementType()
+        .OrderBy(set => DesignOptionData.IdValue(set.Id))
+        .ToList();
+
+      foreach (Element set in sets)
+      {
+        long setId = DesignOptionData.IdValue(set.Id);
+        string setPath = $"designOptions.sets.{setId.ToString(CultureInfo.InvariantCulture)}";
+        var options = optionsBySet[setId].OrderBy(option => DesignOptionData.IdValue(option.Id)).ToList();
+        DesignOption? primary = options.FirstOrDefault(option => option.IsPrimary);
+
+        pipeline.AddModelProperty($"{setPath}.name", set.Name);
+        double primaryOptionId = 0d;
+        if (primary is not null)
+        {
+          primaryOptionId = DesignOptionData.IdValue(primary.Id);
+        }
+
+        pipeline.AddModelProperty($"{setPath}.primaryOptionId", primaryOptionId);
+
+        foreach (DesignOption option in options)
+        {
+          string optionPath =
+            $"{setPath}.options.{DesignOptionData.IdValue(option.Id).ToString(CultureInfo.InvariantCulture)}";
+          pipeline.AddModelProperty($"{optionPath}.name", DesignOptionData.OptionName(option));
+          pipeline.AddModelProperty($"{optionPath}.isPrimary", option.IsPrimary);
+        }
+      }
+
+      if (sets.Count > 0 && documentContext.DesignOptionScope is not null)
+      {
+        pipeline.AddModelProperty("designOptions.scope", documentContext.DesignOptionScope);
+      }
+
+      return false;
+    }
+    catch (Exception ex) when (!ex.IsFatal())
+    {
+      logger.LogWarning(ex, "Skipped the design option catalogue");
+      return true;
+    }
   }
 
   // Record the MAIN-model datum independently from the transform used by conversion. Linked-document transforms

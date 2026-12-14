@@ -35,6 +35,7 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
   private readonly ITopLevelExceptionHandler _topLevelExceptionHandler;
   private readonly LinkedModelHandler _linkedModelHandler;
   private readonly RoomsAndAreasHandler _roomsAndAreasHandler;
+  private readonly DesignOptionsHandler _designOptionsHandler;
   private readonly IThreadContext _threadContext;
   private readonly ISendOperationManagerFactory _sendOperationManagerFactory;
   private readonly ParameterUpdater _parameterUpdater;
@@ -55,6 +56,7 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
     ITopLevelExceptionHandler topLevelExceptionHandler,
     LinkedModelHandler linkedModelHandler,
     RoomsAndAreasHandler roomsAndAreasHandler,
+    DesignOptionsHandler designOptionsHandler,
     IThreadContext threadContext,
     IRevitTask revitTask,
     ISendOperationManagerFactory sendOperationManagerFactory,
@@ -74,6 +76,7 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
     _topLevelExceptionHandler = topLevelExceptionHandler;
     _linkedModelHandler = linkedModelHandler;
     _roomsAndAreasHandler = roomsAndAreasHandler;
+    _designOptionsHandler = designOptionsHandler;
     _threadContext = threadContext;
     _sendOperationManagerFactory = sendOperationManagerFactory;
     _parameterUpdater = parameterUpdater;
@@ -155,6 +158,7 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
       new SendRebarsAsVolumetricSetting(),
       new SendAreasAsMeshSetting(),
       new AppendRoomsAndAreasSetting(),
+      new SendAllDesignOptionsSetting(),
     ];
 
   public void CancelSend(string modelCardId) => _cancellationManager.CancelOperation(modelCardId);
@@ -270,7 +274,19 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
     Transform? referencePointTransform = _toSpeckleSettingsManager.GetReferencePointSetting(document, modelCard);
     bool applyTransform = _toSpeckleSettingsManager.GetApplyTransformSetting(document, modelCard);
     Transform? mainModelTransform = applyTransform ? referencePointTransform : null;
-    List<DocumentToConvert> documentElementContexts = [new(mainModelTransform, document, elementsOnMainModel)];
+    bool sendAllDesignOptions = _toSpeckleSettingsManager.GetSendAllDesignOptions(document, modelCard);
+    // A view shows one option per set unless the setting appends the rest. Categories already collect
+    // every option. A selection stays the user's pick, so the setting does not widen it (ENG-10901).
+    string designOptionScope = modelCard.SendFilter switch
+    {
+      RevitSelectionFilter => DesignOptionData.SCOPE_SELECTION,
+      RevitViewsFilter when !sendAllDesignOptions => DesignOptionData.SCOPE_VIEW,
+      _ => DesignOptionData.SCOPE_ALL,
+    };
+    List<DocumentToConvert> documentElementContexts =
+    [
+      new(mainModelTransform, document, elementsOnMainModel, DesignOptionScope: designOptionScope),
+    ];
 
     // get the linked models setting - this decision belongs at this level
     bool includeLinkedModels = _toSpeckleSettingsManager.GetLinkedModelsSetting(document, modelCard);
@@ -332,6 +348,16 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
           .CollectRoomsAndAreas(document, roomsAndAreasMode)
           .Where(e => !existingIds.Contains(e.UniqueId))
       );
+    }
+
+    // Host document only. Drop anything the view already holds, including the option it shows.
+    if (!document.IsLinked && modelCard.SendFilter is RevitViewsFilter && sendAllDesignOptions)
+    {
+      var existingIds = elementsOnMainModel.Select(e => e.UniqueId).ToHashSet();
+      var optionElements = await _threadContext.RunOnMainAsync(() =>
+        Task.FromResult(_designOptionsHandler.CollectDesignOptionElements(document))
+      );
+      elementsOnMainModel.AddRange(optionElements.Where(e => !existingIds.Contains(e.UniqueId)));
     }
 
     // update ID map
