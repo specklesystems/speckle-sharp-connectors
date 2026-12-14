@@ -4,9 +4,8 @@ namespace Speckle.Connectors.Revit.HostApp;
 
 public class DesignOptionsHandler
 {
-  // Document-wide and view-independent: a view publish that asks for every option still leaves
-  // annotations in the views that own them (ENG-10901). categoryLimit keeps a category publish
-  // inside the categories on the card; a view publish passes null.
+  // View-independent: a publish that asks for every option still leaves annotations in the views
+  // that own them (ENG-10901).
   public IReadOnlyList<Element> CollectDesignOptionElements(Document document, ElementFilter? categoryLimit = null)
   {
     using var optionCollector = new FilteredElementCollector(document);

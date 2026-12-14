@@ -275,15 +275,21 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
     bool applyTransform = _toSpeckleSettingsManager.GetApplyTransformSetting(document, modelCard);
     Transform? mainModelTransform = applyTransform ? referencePointTransform : null;
     bool sendAllDesignOptions = _toSpeckleSettingsManager.GetSendAllDesignOptions(document, modelCard);
-    // A document collector returns the main model and the active option (the primary, unless another
-    // option is being edited). Scope "all" means every option was appended. A selection stays the pick
+    // A category card with no categories must not use the view append, which has no category cut
     // (ENG-10901).
+    ElementMulticategoryFilter? selectedCategories = null;
+    if (sendAllDesignOptions && modelCard.SendFilter is RevitCategoriesFilter categories)
+    {
+      selectedCategories = categories.SelectedCategoryFilter();
+    }
+
+    using ElementMulticategoryFilter? categoryLimit = selectedCategories;
     string? designOptionScope = modelCard.SendFilter switch
     {
       RevitSelectionFilter => DesignOptionData.SCOPE_SELECTION,
       RevitViewsFilter when !sendAllDesignOptions => DesignOptionData.SCOPE_VIEW,
       RevitViewsFilter => DesignOptionData.SCOPE_ALL,
-      RevitCategoriesFilter when sendAllDesignOptions => DesignOptionData.SCOPE_ALL,
+      RevitCategoriesFilter when categoryLimit is not null => DesignOptionData.SCOPE_ALL,
       _ => null,
     };
     List<DocumentToConvert> documentElementContexts =
@@ -353,13 +359,12 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
       );
     }
 
-    // Host document only. The view append is every view-independent option element. A category
-    // append uses that card's categories, so it does not gain the rest of the model (ENG-10901).
-    if (!document.IsLinked && sendAllDesignOptions && modelCard.SendFilter is RevitViewsFilter or RevitCategoriesFilter)
+    if (
+      !document.IsLinked
+      && sendAllDesignOptions
+      && (modelCard.SendFilter is RevitViewsFilter || categoryLimit is not null)
+    )
     {
-      using ElementMulticategoryFilter? categoryLimit = modelCard.SendFilter is RevitCategoriesFilter categories
-        ? categories.SelectedCategoryFilter()
-        : null;
       var existingIds = elementsOnMainModel.Select(e => e.UniqueId).ToHashSet();
       var optionElements = await _threadContext.RunOnMainAsync(() =>
         Task.FromResult(_designOptionsHandler.CollectDesignOptionElements(document, categoryLimit))

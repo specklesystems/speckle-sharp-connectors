@@ -6,7 +6,7 @@ namespace Speckle.Connectors.Revit.HostApp;
 /// document, or null for the host document itself. This is the placement's identity — see
 /// <c>LinkedModelHandler.GetPlacementSuffix</c> for why a hash of <paramref name="Transform"/> is not [ENG-9263].</param>
 /// <param name="DesignOptionScope">Host publish only: <c>all</c>, <c>view</c>, or <c>selection</c>. Null on a
-/// linked document, which gets no design-option catalogue (ENG-10901).</param>
+/// linked document, and on a host category publish that did not append every option (ENG-10901).</param>
 public record DocumentToConvert(
   Transform? Transform,
   Document Doc,
