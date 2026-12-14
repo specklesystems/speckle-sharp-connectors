@@ -23,9 +23,9 @@ public static class DesignOptionData
     }
 
     string name = option.Name;
-    const string primarySuffix = " (primary)";
-    return option.IsPrimary && name.EndsWith(primarySuffix, StringComparison.Ordinal)
-      ? name[..^primarySuffix.Length]
+    const string PRIMARY_SUFFIX = " (primary)";
+    return option.IsPrimary && name.EndsWith(PRIMARY_SUFFIX, StringComparison.Ordinal)
+      ? name[..^PRIMARY_SUFFIX.Length]
       : name;
   }
 
