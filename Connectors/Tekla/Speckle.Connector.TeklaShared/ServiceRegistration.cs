@@ -51,7 +51,9 @@ public static class ServiceRegistration
 
     services.AddScoped<ISendFilter, TeklaSelectionFilter>();
     services.AddSingleton<ISendConversionCache, SendConversionCache>();
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     services.AddSingleton(DefaultTraversal.CreateTraversalFunc());
+#pragma warning restore CS0618
     services.AddScoped<SendCollectionManager>();
     services.AddScoped<IRootObjectBuilder<ModelObject>, TeklaRootObjectBuilder>();
     services.AddScoped<IRootContinuousTraversalBuilder<ModelObject>, TeklaContinuousTraversalBuilder>();

@@ -78,7 +78,9 @@ public class RhinoContinuousTraversalBuilder : IRootContinuousTraversalBuilder<R
   public async Task<RootObjectBuilderResult> Build(
     IReadOnlyList<RhinoObject> rhinoObjects,
     string projectId,
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     SendPipeline sendPipeline,
+#pragma warning restore CS0618
     IProgress<CardProgress> onOperationProgressed,
     CancellationToken cancellationToken
   )
@@ -169,7 +171,9 @@ public class RhinoContinuousTraversalBuilder : IRootContinuousTraversalBuilder<R
     Collection collectionHost,
     IReadOnlyDictionary<string, InstanceProxy> instanceProxies,
     string projectId,
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     SendPipeline sendPipeline
+#pragma warning restore CS0618
   )
   {
     string applicationId = rhinoObject.Id.ToString();

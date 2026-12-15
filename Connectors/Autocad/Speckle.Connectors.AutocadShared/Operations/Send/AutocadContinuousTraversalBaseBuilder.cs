@@ -68,7 +68,9 @@ public abstract class AutocadContinuousTraversalBaseBuilder : IRootContinuousTra
   public async Task<RootObjectBuilderResult> Build(
     IReadOnlyList<AutocadRootObject> objects,
     string projectId,
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     SendPipeline sendPipeline,
+#pragma warning restore CS0618
     IProgress<CardProgress> onOperationProgressed,
     CancellationToken cancellationToken
   )
@@ -161,7 +163,9 @@ public abstract class AutocadContinuousTraversalBaseBuilder : IRootContinuousTra
     Collection collectionHost,
     IReadOnlyDictionary<string, InstanceProxy> instanceProxies,
     string projectId,
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     SendPipeline sendPipeline
+#pragma warning restore CS0618
   )
   {
     string sourceType = entity.GetType().ToString();

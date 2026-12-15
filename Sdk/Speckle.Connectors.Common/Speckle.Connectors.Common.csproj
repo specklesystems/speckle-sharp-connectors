@@ -2,6 +2,8 @@
   <PropertyGroup>
     <TargetFrameworks>net48;net8.0;net10.0</TargetFrameworks>
     <Configurations>Debug;Release;Local</Configurations>
+    <!-- The generated interfaces expose types Speckle.Sdk 2026.9 marks obsolete, and a pragma cannot reach generated code. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);CS0618</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Speckle.Connectors.Logging\Speckle.Connectors.Logging.csproj" />
