@@ -60,7 +60,9 @@ public class CsiContinuousTraversalBuilder : IRootContinuousTraversalBuilder<ICs
   public async Task<RootObjectBuilderResult> Build(
     IReadOnlyList<ICsiWrapper> csiObjects,
     string projectId,
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     SendPipeline sendPipeline,
+#pragma warning restore CS0618
     IProgress<CardProgress> onOperationProgressed,
     CancellationToken cancellationToken
   )
@@ -152,7 +154,9 @@ public class CsiContinuousTraversalBuilder : IRootContinuousTraversalBuilder<ICs
   private async Task<SendConversionResult> ConvertCsiObject(
     ICsiWrapper csiObject,
     Collection typeCollection,
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     SendPipeline sendPipeline
+#pragma warning restore CS0618
   )
   {
     string sourceType = csiObject.ObjectName;

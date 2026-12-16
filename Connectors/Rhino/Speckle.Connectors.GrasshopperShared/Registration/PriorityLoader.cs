@@ -70,7 +70,9 @@ public class PriorityLoader : GH_AssemblyPriority
       >();
       services.AddSingleton(new Speckle.Objects.Utils.ArtifactReceiveOptions(PreferSolids: true));
       services.AddScoped<IArtifactReceiver, ArtifactReceiver>();
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
       services.AddSingleton(DefaultTraversal.CreateTraversalFunc());
+#pragma warning restore CS0618
       services.AddTransient<TraversalContextUnpacker>();
       services.AddScoped<IDataObjectInstanceRegistry, DataObjectInstanceRegistry>();
       services.AddTransient<LocalToGlobalMapHandler>();

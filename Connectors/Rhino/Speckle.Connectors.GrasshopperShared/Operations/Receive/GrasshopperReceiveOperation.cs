@@ -10,14 +10,18 @@ namespace Speckle.Connectors.GrasshopperShared.Operations.Receive;
 
 public class GrasshopperReceiveOperation
 {
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
   private readonly IServerTransportFactory _serverTransportFactory;
+#pragma warning restore CS0618
   private readonly IProgressDisplayManager _progressDisplayManager;
   private readonly ISdkActivityFactory _activityFactory;
   private readonly IOperations _operations;
   private readonly IClientFactory _clientFactory;
 
   public GrasshopperReceiveOperation(
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     IServerTransportFactory serverTransportFactory,
+#pragma warning restore CS0618
     IProgressDisplayManager progressDisplayManager,
     ISdkActivityFactory activityFactory,
     IOperations operations,
