@@ -52,7 +52,9 @@ public class TeklaContinuousTraversalBuilder : IRootContinuousTraversalBuilder<T
   public async Task<RootObjectBuilderResult> Build(
     IReadOnlyList<TSM.ModelObject> teklaObjects,
     string projectId,
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     SendPipeline sendPipeline,
+#pragma warning restore CS0618
     IProgress<CardProgress> onOperationProgressed,
     CancellationToken cancellationToken
   )
@@ -106,7 +108,9 @@ public class TeklaContinuousTraversalBuilder : IRootContinuousTraversalBuilder<T
     TSM.ModelObject teklaObject,
     Collection collectionHost,
     string projectId,
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     SendPipeline sendPipeline
+#pragma warning restore CS0618
   )
   {
     string applicationId = teklaObject.GetSpeckleApplicationId();

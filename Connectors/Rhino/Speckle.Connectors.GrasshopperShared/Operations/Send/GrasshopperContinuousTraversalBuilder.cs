@@ -22,7 +22,9 @@ public class GrasshopperContinuousTraversalBuilder(
   public async Task<RootObjectBuilderResult> Build(
     IReadOnlyList<SpeckleCollectionWrapperGoo> objects,
     string projectId,
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     SendPipeline sendPipeline,
+#pragma warning restore CS0618
     IProgress<CardProgress> onOperationProgressed,
     CancellationToken cancellationToken
   )
@@ -73,7 +75,9 @@ public class GrasshopperContinuousTraversalBuilder(
     GrasshopperColorPacker colorPacker,
     GrasshopperMaterialPacker materialPacker,
     GrasshopperBlockPacker blockPacker,
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     SendPipeline sendPipeline,
+#pragma warning restore CS0618
     CancellationToken cancellationToken
   )
   {
@@ -161,7 +165,9 @@ public class GrasshopperContinuousTraversalBuilder(
     GrasshopperMaterialPacker materialPacker,
     GrasshopperBlockPacker blockPacker,
     Collection currentColl,
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     SendPipeline sendPipeline,
+#pragma warning restore CS0618
     CancellationToken cancellationToken
   )
   {

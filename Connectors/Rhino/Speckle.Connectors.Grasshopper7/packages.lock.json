@@ -232,16 +232,16 @@
       },
       "Speckle.Sdk.Dependencies": {
         "type": "Transitive",
-        "resolved": "2026.9.0-beta.7",
-        "contentHash": "/hZIanVnFpwtuEpmWL3yzqpBJa54/m5UPk2audaFuasGo5LT0znVTwv27u4lleaNpH/JqZkHcwYL8y2Jiu+2+Q==",
+        "resolved": "2026.9.0",
+        "contentHash": "Ym8n6ZqHj+Ei36dDSoB8acCQM/Pq4QVBMD1/qfRRJ3O7c3BWNEOABqnOXrd+66QDLHNJ+sFfzyBPLIRuJ8gfTw==",
         "dependencies": {
           "Microsoft.Bcl.AsyncInterfaces": "9.0.10"
         }
       },
       "Speckle.Sdk.Parquet": {
         "type": "Transitive",
-        "resolved": "2026.9.0-beta.7",
-        "contentHash": "udHTmRAU/DHfznmMvhelb2HzqjfcQgci5k0KUToYEmxMUFAu/hYMN88GCF7qZlJus2Vx7cZPyWfXe/rmLHd9fQ=="
+        "resolved": "2026.9.0",
+        "contentHash": "5jZy5EyOb2Weefbl7+66XDgstFQX241zGkxUZgse8tD1k+AU0sGm3ZcxgyiIccq9z105esxSGgAzqi1gjsVRpg=="
       },
       "SQLitePCLRaw.bundle_e_sqlite3": {
         "type": "Transitive",
@@ -384,7 +384,7 @@
         "dependencies": {
           "Speckle.Connectors.Logging": "[1.0.0, )",
           "Speckle.Converters.Common": "[1.0.0, )",
-          "Speckle.Sdk": "[2026.9.0-beta.7, )"
+          "Speckle.Sdk": "[2026.9.0, )"
         }
       },
       "speckle.connectors.logging": {
@@ -393,7 +393,7 @@
       "speckle.converters.common": {
         "type": "Project",
         "dependencies": {
-          "Speckle.Sdk": "[2026.9.0-beta.7, )"
+          "Speckle.Sdk": "[2026.9.0, )"
         }
       },
       "speckle.converters.rhino7": {
@@ -411,9 +411,9 @@
       },
       "Speckle.Sdk": {
         "type": "CentralTransitive",
-        "requested": "[2026.9.0-beta.7, )",
-        "resolved": "2026.9.0-beta.7",
-        "contentHash": "pwIC9D/tvLWX2/K/dkFcnzYWT+zuUlGu1LYmLzPWhak28kP2tzIPkuZ8lQOJ6jtu+k0OPQu5gyCv/AM5D8tMmA==",
+        "requested": "[2026.9.0, )",
+        "resolved": "2026.9.0",
+        "contentHash": "O+eUwnJ6lVwpoH7h4hZqQnvEijHRV0oYBbxyCV5cL9poTSowB5nR9Trhe4kxGEa4YykwgPzP6KZTV35gu1/WHQ==",
         "dependencies": {
           "GraphQL.Client": "6.0.0",
           "Microsoft.CSharp": "4.7.0",
@@ -423,8 +423,8 @@
           "Microsoft.Extensions.ObjectPool": "6.0.0",
           "Speckle.DoubleNumerics": "4.1.0",
           "Speckle.Newtonsoft.Json": "13.0.2",
-          "Speckle.Sdk.Dependencies": "2026.9.0-beta.7",
-          "Speckle.Sdk.Parquet": "2026.9.0-beta.7",
+          "Speckle.Sdk.Dependencies": "2026.9.0",
+          "Speckle.Sdk.Parquet": "2026.9.0",
           "System.Memory": "4.5.5",
           "System.Text.Json": "5.0.2"
         }
