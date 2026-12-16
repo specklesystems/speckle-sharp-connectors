@@ -29,7 +29,7 @@ public class RevitCategoriesFilter : DiscriminatedObject, ISendFilter, IRevitSen
   public RevitCategoriesFilter(RevitContext revitContext)
   {
     _revitContext = revitContext;
-    _doc = _revitContext.UIApplication.NotNull().ActiveUIDocument.Document;
+    _doc = _revitContext.UIApplication.NotNull().ActiveUIDocument?.Document;
 
     GetCategories();
   }
@@ -41,7 +41,7 @@ public class RevitCategoriesFilter : DiscriminatedObject, ISendFilter, IRevitSen
   /// <exception cref="SpeckleSendFilterException">Whenever no view is found.</exception>
   public List<string> RefreshObjectIds()
   {
-    if (SelectedCategories is null)
+    if (SelectedCategories is null || _doc is null)
     {
       return [];
     }
@@ -74,6 +74,7 @@ public class RevitCategoriesFilter : DiscriminatedObject, ISendFilter, IRevitSen
   {
     if (_doc is null)
     {
+      AvailableCategories = [];
       return;
     }
 
@@ -97,6 +98,6 @@ public class RevitCategoriesFilter : DiscriminatedObject, ISendFilter, IRevitSen
   public void SetContext(RevitContext revitContext)
   {
     _revitContext = revitContext;
-    _doc = _revitContext.UIApplication?.ActiveUIDocument.Document;
+    _doc = _revitContext.UIApplication?.ActiveUIDocument?.Document;
   }
 }
