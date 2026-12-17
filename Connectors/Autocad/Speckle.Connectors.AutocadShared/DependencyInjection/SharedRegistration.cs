@@ -95,7 +95,9 @@ public static class SharedRegistration
   public static void LoadReceive(this IServiceCollection serviceCollection)
   {
     // traversal
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     serviceCollection.AddSingleton(DefaultTraversal.CreateTraversalFunc());
+#pragma warning restore CS0618
 
     // Object Builders
     serviceCollection.AddScoped<IHostObjectBuilder, AutocadHostObjectBuilder>();

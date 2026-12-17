@@ -92,7 +92,9 @@ public static class ServiceRegistration
 
     // register send operation and dependencies
     serviceCollection.AddScoped<SendOperation<RhinoObject>>();
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     serviceCollection.AddSingleton(DefaultTraversal.CreateTraversalFunc());
+#pragma warning restore CS0618
 
     serviceCollection.AddScoped<IRootObjectBuilder<RhinoObject>, RhinoRootObjectBuilder>();
     serviceCollection.AddScoped<IRootContinuousTraversalBuilder<RhinoObject>, RhinoContinuousTraversalBuilder>();

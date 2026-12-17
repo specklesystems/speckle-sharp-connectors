@@ -120,7 +120,9 @@ public static class ServiceRegistration
     serviceCollection.AddSingleton<FamilyCategoryUtils>();
     serviceCollection.AddSingleton<FamilyTransformUtils>();
     serviceCollection.AddSingleton<IFailuresPreprocessor, HideWarningsFailuresPreprocessor>();
+#pragma warning disable CS0618 // The JSON pipeline is obsolete since Speckle.Sdk 2026.9
     serviceCollection.AddSingleton(DefaultTraversal.CreateTraversalFunc());
+#pragma warning restore CS0618
     serviceCollection.AddScoped<LocalToGlobalConverterUtils>();
 
     // operation progress manager
