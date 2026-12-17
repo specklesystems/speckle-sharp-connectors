@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Speckle.Converters.RevitShared.Extensions;
+using Speckle.Converters.RevitShared.Helpers;
 using Speckle.Sdk;
 
 namespace Speckle.Converters.RevitShared.ToSpeckle.Properties;
@@ -10,6 +11,16 @@ namespace Speckle.Converters.RevitShared.ToSpeckle.Properties;
 public class ClassPropertiesExtractor
 {
   private readonly Dictionary<int, string> _worksetCache = new();
+
+  // Keyed by the option's UniqueId. One option group is shared by every element in that option
+  // for this conversion, and nothing writes into it after it is built.
+  private readonly Dictionary<string, Dictionary<string, object?>?> _designOptionCache = new();
+
+  /// <summary>
+  /// Host elements whose design option could not be read, so they carry no Design Option group.
+  /// Linked elements are not counted: they are omitted on purpose.
+  /// </summary>
+  public int UnreadableDesignOptionElements { get; private set; }
 
   public Dictionary<string, object?> GetClassProperties(DB.Element element)
   {
@@ -120,6 +131,77 @@ public class ClassPropertiesExtractor
       }
     }
 
+    if (GetDesignOption(element) is Dictionary<string, object?> designOption)
+    {
+      elementProperties.Add("Design Option", designOption);
+    }
+
     return elementProperties;
+  }
+
+  // Linked documents get no group, not even Main Model. A wrong group cannot be corrected without
+  // changing data people parse (ENG-10900). An option or set that cannot be read also gets no group,
+  // rather than Main Model.
+  private Dictionary<string, object?>? GetDesignOption(DB.Element element)
+  {
+    if (element.Document.IsLinked)
+    {
+      return null;
+    }
+
+    DB.DesignOption? option;
+    try
+    {
+      option = element.DesignOption;
+    }
+    catch (Exception e) when (!e.IsFatal())
+    {
+      UnreadableDesignOptionElements++;
+      return null;
+    }
+
+    if (option is null)
+    {
+      return new() { { "Name", DesignOptionData.MAIN_MODEL_NAME } };
+    }
+
+    if (_designOptionCache.TryGetValue(option.UniqueId, out var cached))
+    {
+      if (cached is null)
+      {
+        UnreadableDesignOptionElements++;
+      }
+
+      return cached;
+    }
+
+    Dictionary<string, object?>? group = null;
+    try
+    {
+      DB.ElementId setId = DesignOptionData.SetId(option);
+      if (option.Document.GetElement(setId) is DB.Element set)
+      {
+        group = new()
+        {
+          { "Name", DesignOptionData.OptionName(option) },
+          { "Set", set.Name },
+          { "Is Primary", option.IsPrimary },
+          { "Id", DesignOptionData.IdValue(option.Id) },
+          { "Set Id", DesignOptionData.IdValue(setId) },
+        };
+      }
+    }
+    catch (Exception e) when (!e.IsFatal())
+    {
+      group = null;
+    }
+
+    if (group is null)
+    {
+      UnreadableDesignOptionElements++;
+    }
+
+    _designOptionCache[option.UniqueId] = group;
+    return group;
   }
 }

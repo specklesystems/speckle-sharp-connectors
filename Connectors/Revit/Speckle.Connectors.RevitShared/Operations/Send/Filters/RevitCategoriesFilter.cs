@@ -70,6 +70,18 @@ public class RevitCategoriesFilter : DiscriminatedObject, ISendFilter, IRevitSen
     return objectIds;
   }
 
+  // The same category cut as RefreshObjectIds, so "every option" does not add other categories (ENG-10901).
+  public ElementMulticategoryFilter? SelectedCategoryFilter()
+  {
+    if (SelectedCategories is null)
+    {
+      return null;
+    }
+
+    var elementIds = SelectedCategories.Select(c => ElementIdHelper.GetElementId(c)).Where(e => e is not null).ToList();
+    return elementIds.Count == 0 ? null : new ElementMulticategoryFilter(elementIds);
+  }
+
   private void GetCategories()
   {
     if (_doc is null)

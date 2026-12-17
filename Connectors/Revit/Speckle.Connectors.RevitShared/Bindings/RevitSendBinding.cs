@@ -35,6 +35,7 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
   private readonly ITopLevelExceptionHandler _topLevelExceptionHandler;
   private readonly LinkedModelHandler _linkedModelHandler;
   private readonly RoomsAndAreasHandler _roomsAndAreasHandler;
+  private readonly DesignOptionsHandler _designOptionsHandler;
   private readonly IThreadContext _threadContext;
   private readonly ISendOperationManagerFactory _sendOperationManagerFactory;
   private readonly ParameterUpdater _parameterUpdater;
@@ -55,6 +56,7 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
     ITopLevelExceptionHandler topLevelExceptionHandler,
     LinkedModelHandler linkedModelHandler,
     RoomsAndAreasHandler roomsAndAreasHandler,
+    DesignOptionsHandler designOptionsHandler,
     IThreadContext threadContext,
     IRevitTask revitTask,
     ISendOperationManagerFactory sendOperationManagerFactory,
@@ -74,6 +76,7 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
     _topLevelExceptionHandler = topLevelExceptionHandler;
     _linkedModelHandler = linkedModelHandler;
     _roomsAndAreasHandler = roomsAndAreasHandler;
+    _designOptionsHandler = designOptionsHandler;
     _threadContext = threadContext;
     _sendOperationManagerFactory = sendOperationManagerFactory;
     _parameterUpdater = parameterUpdater;
@@ -155,6 +158,7 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
       new SendRebarsAsVolumetricSetting(),
       new SendAreasAsMeshSetting(),
       new AppendRoomsAndAreasSetting(),
+      new SendAllDesignOptionsSetting(),
     ];
 
   public void CancelSend(string modelCardId) => _cancellationManager.CancelOperation(modelCardId);
@@ -270,7 +274,28 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
     Transform? referencePointTransform = _toSpeckleSettingsManager.GetReferencePointSetting(document, modelCard);
     bool applyTransform = _toSpeckleSettingsManager.GetApplyTransformSetting(document, modelCard);
     Transform? mainModelTransform = applyTransform ? referencePointTransform : null;
-    List<DocumentToConvert> documentElementContexts = [new(mainModelTransform, document, elementsOnMainModel)];
+    bool sendAllDesignOptions = _toSpeckleSettingsManager.GetSendAllDesignOptions(document, modelCard);
+    // A category card with no categories must not use the view append, which has no category cut
+    // (ENG-10901).
+    ElementMulticategoryFilter? selectedCategories = null;
+    if (sendAllDesignOptions && modelCard.SendFilter is RevitCategoriesFilter categories)
+    {
+      selectedCategories = categories.SelectedCategoryFilter();
+    }
+
+    using ElementMulticategoryFilter? categoryLimit = selectedCategories;
+    string? designOptionScope = modelCard.SendFilter switch
+    {
+      RevitSelectionFilter => DesignOptionData.SCOPE_SELECTION,
+      RevitViewsFilter when !sendAllDesignOptions => DesignOptionData.SCOPE_VIEW,
+      RevitViewsFilter => DesignOptionData.SCOPE_ALL,
+      RevitCategoriesFilter when categoryLimit is not null => DesignOptionData.SCOPE_ALL,
+      _ => null,
+    };
+    List<DocumentToConvert> documentElementContexts =
+    [
+      new(mainModelTransform, document, elementsOnMainModel, DesignOptionScope: designOptionScope),
+    ];
 
     // get the linked models setting - this decision belongs at this level
     bool includeLinkedModels = _toSpeckleSettingsManager.GetLinkedModelsSetting(document, modelCard);
@@ -332,6 +357,19 @@ internal sealed class RevitSendBinding : RevitBaseBinding, ISendBinding
           .CollectRoomsAndAreas(document, roomsAndAreasMode)
           .Where(e => !existingIds.Contains(e.UniqueId))
       );
+    }
+
+    if (
+      !document.IsLinked
+      && sendAllDesignOptions
+      && (modelCard.SendFilter is RevitViewsFilter || categoryLimit is not null)
+    )
+    {
+      var existingIds = elementsOnMainModel.Select(e => e.UniqueId).ToHashSet();
+      var optionElements = await _threadContext.RunOnMainAsync(() =>
+        Task.FromResult(_designOptionsHandler.CollectDesignOptionElements(document, categoryLimit))
+      );
+      elementsOnMainModel.AddRange(optionElements.Where(e => !existingIds.Contains(e.UniqueId)));
     }
 
     // update ID map
