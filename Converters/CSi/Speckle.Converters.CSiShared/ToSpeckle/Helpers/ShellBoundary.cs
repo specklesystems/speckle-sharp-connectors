@@ -52,7 +52,15 @@ internal static class ShellBoundaryReader
       x = [],
       y = [],
       z = [];
-    if (areas.GetCurvedEdges(name, ref count, ref types, ref tension, ref counts, ref x, ref y, ref z) != 0)
+    int result = areas.GetCurvedEdges(name, ref count, ref types, ref tension, ref counts, ref x, ref y, ref z);
+    if (NoCurvedEdge(count, corners.Count, types, counts, x, y, z))
+    {
+      // ENG-10491: as for ENG-10486 frames, where ETABS answers return code 1 with no curve data for straight members,
+      // an answer naming no curved edge keeps the straight solid instead of dropping every shell to its outline.
+      failure = result is 0 or 1 ? string.Empty : "curve-read-failed";
+      return failure.Length == 0 ? Straight(corners) : null;
+    }
+    if (result != 0)
     {
       failure = "curve-read-failed";
       return null;
@@ -67,6 +75,22 @@ internal static class ShellBoundaryReader
     {
       return null;
     }
+    return Tessellate(corners, types, counts, x, y, z, units, out failure);
+  }
+
+  private static ShellBoundary? Tessellate(
+    IReadOnlyList<Vector3> corners,
+    int[] types,
+    int[] counts,
+    double[] x,
+    double[] y,
+    double[] z,
+    string units,
+    out string failure
+  )
+  {
+    failure = "invalid-curve-data";
+    int count = corners.Count;
     double tolerance = CHORD_TOLERANCE_MM / Units.GetConversionFactor(units, Units.Millimeters);
     if (!Finite(tolerance) || tolerance <= 0 || units == Units.None)
     {
@@ -148,6 +172,28 @@ internal static class ShellBoundaryReader
     return new ShellBoundary(points, sources, count);
   }
 
+  private static bool NoCurvedEdge(
+    int count,
+    int cornerCount,
+    int[]? types,
+    int[]? counts,
+    double[]? x,
+    double[]? y,
+    double[]? z
+  ) =>
+    (count == 0 || count == cornerCount)
+    && AllZero(types, count)
+    && AllZero(counts, count)
+    && (x is null || x.Length == 0)
+    && (y is null || y.Length == 0)
+    && (z is null || z.Length == 0);
+
+  private static bool AllZero(int[]? values, int count) =>
+    values is null || values.Length == 0 || (values.Length == count && values.All(value => value == 0));
+
+  private static ShellBoundary Straight(IReadOnlyList<Vector3> corners) =>
+    new(corners.ToList(), Enumerable.Range(0, corners.Count).Select(edge => (edge, 0.0)).ToList(), corners.Count);
+
   private static bool Finite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
 
   private static bool Finite(Vector3 p) => Finite(p.X) && Finite(p.Y) && Finite(p.Z);
@@ -174,7 +220,13 @@ internal static class ShellBoundaryReader
     double[] y,
     double[] z
   ) =>
-    types.Length == count
+    types is not null
+    && counts is not null
+    && tension is not null
+    && x is not null
+    && y is not null
+    && z is not null
+    && types.Length == count
     && counts.Length == count
     && tension.Length == count
     && counts.All(n => n >= 0)

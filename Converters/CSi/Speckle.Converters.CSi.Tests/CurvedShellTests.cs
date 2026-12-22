@@ -139,18 +139,53 @@ public class CurvedShellTests
     Assert.That(fixture.Fallbacks.Total, Is.Zero);
   }
 
-  [TestCase(0, "invalid-curve-data")]
-  [TestCase(1, "curve-read-failed")]
-  [TestCase(2, "curve-read-failed")]
-  public void Extrude_EmptyCurveResponseFallsBack(int result, string reason)
+  [TestCase(0, false)]
+  [TestCase(1, false)]
+  [TestCase(0, true)]
+  [TestCase(1, true)]
+  public void Extrude_AnswerWithoutCurvedEdgeKeepsStraightSolid(int result, bool perEdge)
   {
     Vector3[] corners = [new(0, 0, 0), new(4000, 0, 0), new(4000, 3000, 0), new(0, 3000, 0)];
-    var fixture = CreateFixture([], [], [], curveResult: result);
+    var fixture = perEdge
+      ? CreateFixture([0, 0, 0, 0], [0, 0, 0, 0], [], curveResult: result)
+      : CreateFixture([], [], [], curveResult: result);
+    var expected = PrismBuilder.TryExtrudeOutline(corners, 200)!;
+
+    var actual = fixture.Extractor.TryExtrudeShell(new CsiShellWrapper { Name = SHELL }, Outline(corners));
+
+    Assert.That(actual, Is.Not.Null);
+    Assert.That(actual!.vertices, Is.EqualTo(expected.Vertices));
+    Assert.That(actual.faces, Is.EqualTo(expected.Faces));
+    Assert.That(fixture.Fallbacks.Total, Is.Zero);
+  }
+
+  [Test]
+  public void Extrude_EmptyCurveResponseWithFailureCodeFallsBack()
+  {
+    Vector3[] corners = [new(0, 0, 0), new(4000, 0, 0), new(4000, 3000, 0), new(0, 3000, 0)];
+    var fixture = CreateFixture([], [], [], curveResult: 2);
 
     var actual = fixture.Extractor.TryExtrudeShell(new CsiShellWrapper { Name = SHELL }, Outline(corners));
 
     Assert.That(actual, Is.Null);
-    Assert.That(fixture.Fallbacks.Counts["SHELL/" + reason], Is.EqualTo(1));
+    Assert.That(fixture.Fallbacks.Counts["SHELL/curve-read-failed"], Is.EqualTo(1));
+  }
+
+  [Test]
+  public void Extrude_FailureCodeWithCurveDataFallsBack()
+  {
+    Vector3[] corners = [new(0, 0, 0), new(4000, 0, 0), new(4000, 3000, 0), new(0, 3000, 0)];
+    var fixture = CreateFixture(
+      [1, 0, 0, 0],
+      [3, 0, 0, 0],
+      [corners[0], corners[1], new(2000, -1000, 0)],
+      curveResult: 1
+    );
+
+    var actual = fixture.Extractor.TryExtrudeShell(new CsiShellWrapper { Name = SHELL }, Outline(corners));
+
+    Assert.That(actual, Is.Null);
+    Assert.That(fixture.Fallbacks.Counts["SHELL/curve-read-failed"], Is.EqualTo(1));
   }
 
   [Test]
