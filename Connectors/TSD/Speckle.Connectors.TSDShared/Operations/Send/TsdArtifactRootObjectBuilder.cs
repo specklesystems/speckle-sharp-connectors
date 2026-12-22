@@ -195,7 +195,8 @@ internal sealed class TsdArtifactRootObjectBuilder : IArtifactRootObjectBuilder<
     List<StructuralResultRow> resultRows;
     using (session.Phase("Analysis results"))
     {
-      resultRows = await ExtractResultRowsAsync(modelUnits, session, cancellationToken).ConfigureAwait(false);
+      var sentIds = collected.Select(c => c.ApplicationId).ToHashSet(StringComparer.Ordinal);
+      resultRows = await ExtractResultRowsAsync(modelUnits, sentIds, session, cancellationToken).ConfigureAwait(false);
     }
 
     return new CollectedModel(modelUnits.SpeckleUnits, collected, relations, resultRows, results);
@@ -437,6 +438,7 @@ internal sealed class TsdArtifactRootObjectBuilder : IArtifactRootObjectBuilder<
 
   private async Task<List<StructuralResultRow>> ExtractResultRowsAsync(
     TsdModelUnits modelUnits,
+    IReadOnlySet<string> sentIds,
     ArtefactSessionLog session,
     CancellationToken cancellationToken
   )
@@ -499,6 +501,12 @@ internal sealed class TsdArtifactRootObjectBuilder : IArtifactRootObjectBuilder<
             elementKeyed && int.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var elementIndex)
               ? payload.Elements.GetEntityId(elementIndex)
               : null;
+          // results cover the whole model; a member outside this send stays model-level so it doesn't become an
+          // empty object (ENG-12272)
+          if (objectAppId is not null && !sentIds.Contains(objectAppId))
+          {
+            objectAppId = null;
+          }
           WalkResult(
             resultType,
             loadCase,
