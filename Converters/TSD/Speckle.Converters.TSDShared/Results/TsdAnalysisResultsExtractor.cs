@@ -76,7 +76,7 @@ public sealed class TsdAnalysisResultsExtractor
 
     // element results stay keyed by solver element index (see TsdElementIndexMap for why they are not rewritten in
     // place); this rides alongside the tree so the consumer can point those rows at the member they belong to
-    var elements = await TsdElementIndexMap.CreateAsync(solverModel, cancellationToken).ConfigureAwait(false);
+    var elements = await TsdElementIndexMap.CreateAsync(model, solverModel, cancellationToken).ConfigureAwait(false);
 
     var tree = new Dictionary<string, object?>();
     foreach (var resultType in selectedResultTypes)

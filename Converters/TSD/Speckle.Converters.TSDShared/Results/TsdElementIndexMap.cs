@@ -1,5 +1,7 @@
 using Speckle.Sdk;
+using TSD.API.Remoting.Common;
 using TSD.API.Remoting.Solver;
+using TSD.API.Remoting.Structure;
 
 namespace Speckle.Converters.TSDShared.Results;
 
@@ -19,11 +21,15 @@ public sealed class TsdElementIndexMap
 {
   /// <summary>The tree keys whose entries are solver 1D element indices resolvable through this map.</summary>
   /// <remarks>
-  /// Both come from <c>TsdElementForceResultsExtractorBase</c>. Scoped deliberately: nodal results are keyed by
-  /// construction point index, which is a DIFFERENT index space that overlaps numerically, so resolving those through
-  /// this map would attach a valid result to an unrelated member.
+  /// Scoped deliberately: nodal results are keyed by construction point index, which is a DIFFERENT index space that
+  /// overlaps numerically, so resolving those through this map would attach a valid result to an unrelated member.
   /// </remarks>
-  public static readonly string[] ElementKeyedResultTypes = { "elementEndForces", "offsetForces" };
+  public static readonly string[] ElementKeyedResultTypes =
+  {
+    "elementEndForces",
+    "offsetForces",
+    "offsetDisplacements",
+  };
 
   private readonly Dictionary<int, string> _entityIds;
 
@@ -32,20 +38,32 @@ public sealed class TsdElementIndexMap
     _entityIds = entityIds;
   }
 
-  /// <summary>Reads the solver model's 1D elements and indexes each one's source entity id by element index.</summary>
-  public static async Task<TsdElementIndexMap> CreateAsync(IModelBase solverModel, CancellationToken cancellationToken)
+  /// <summary>Reads the solver model's 1D elements and indexes each one's source member id by element index.</summary>
+  /// <remarks>
+  /// The solver leaves <c>SourceSubEntityInfo.EntityId</c> empty ("Guids are not provided, use indices instead"), so
+  /// the source member is found by its index (ENG-12272).
+  /// </remarks>
+  public static async Task<TsdElementIndexMap> CreateAsync(
+    TSD.API.Remoting.Structure.IModel model,
+    IModelBase solverModel,
+    CancellationToken cancellationToken
+  )
   {
-    var elements = await solverModel.GetElements1DAsync(null, cancellationToken).ConfigureAwait(false);
+    var members = await model.GetMembersAsync(null, cancellationToken).ConfigureAwait(false);
+    var memberIds = new Dictionary<int, string>();
+    foreach (var member in members ?? Enumerable.Empty<IMember>())
+    {
+      memberIds[member.Index] = member.Id.ToString();
+    }
 
+    var elements = await solverModel.GetElements1DAsync(null, cancellationToken).ConfigureAwait(false);
     var entityIds = new Dictionary<int, string>();
     foreach (var element in elements ?? Enumerable.Empty<IElement1D>())
     {
-      if (TryGetEntityId(element) is not Guid entityId || entityId == Guid.Empty)
+      if (TryGetMemberIndex(element) is int memberIndex && memberIds.TryGetValue(memberIndex, out var memberId))
       {
-        continue;
+        entityIds[element.Index] = memberId;
       }
-
-      entityIds[element.Index] = entityId.ToString();
     }
 
     return new TsdElementIndexMap(entityIds);
@@ -57,15 +75,15 @@ public sealed class TsdElementIndexMap
   public string? GetEntityId(int solverElementIndex) =>
     _entityIds.TryGetValue(solverElementIndex, out var entityId) ? entityId : null;
 
-  private static Guid? TryGetEntityId(IElement1D element)
+  private static int? TryGetMemberIndex(IElement1D element)
   {
     try
     {
-      return element.SourceSubEntityInfo.EntityId;
+      var source = element.SourceSubEntityInfo;
+      return source.EntityType == EntityType.Member ? source.EntityIndex : null;
     }
     catch (Exception ex) when (!ex.IsFatal())
     {
-      // an element the remoting API cannot resolve a source for simply contributes nothing to the map
       return null;
     }
   }
