@@ -1,3 +1,4 @@
+using System.IO;
 using Microsoft.Extensions.Logging;
 using Rhino;
 using Rhino.DocObjects;
@@ -8,8 +9,31 @@ using Material = Rhino.DocObjects.Material;
 using PhysicallyBasedMaterial = Rhino.DocObjects.PhysicallyBasedMaterial;
 using RenderMaterial = Rhino.Render.RenderMaterial;
 using SpeckleRenderMaterial = Speckle.Objects.Other.RenderMaterial;
+using Texture = Rhino.DocObjects.Texture;
 
 namespace Speckle.Connectors.Rhino.HostApp;
+
+/// <summary>One image texture read off a Rhino material: the file's bytes plus how Rhino samples it.</summary>
+/// <param name="Transform">Row-major 3x3 UV transform, applied to a column vector.</param>
+/// <param name="MappingChannel">The Rhino mapping channel whose UVs this texture is drawn with.</param>
+internal sealed record RhinoTexture(
+  byte[] Content,
+  string MimeType,
+  double[] Transform,
+  bool ClampU,
+  bool ClampV,
+  int MappingChannel
+);
+
+/// <summary>The image textures of one Rhino material. <paramref name="Key"/> is the key of the material's
+/// <see cref="RenderMaterialProxy"/>, so the two can be matched up.</summary>
+internal sealed record RhinoTexturedMaterial(
+  string Key,
+  string? Name,
+  RhinoTexture Diffuse,
+  RhinoTexture? Roughness,
+  RhinoTexture? Metalness
+);
 
 public class RhinoMaterialUnpacker
 {
@@ -19,6 +43,11 @@ public class RhinoMaterialUnpacker
   /// For send operations
   /// </summary>
   private Dictionary<string, RenderMaterialProxy> RenderMaterialProxies { get; } = new();
+
+  /// <summary>The Rhino material each proxy was built from, by proxy key.</summary>
+  private Dictionary<string, (RenderMaterial? Render, Material? Plain)> Sources { get; } = new();
+
+  private readonly Dictionary<string, byte[]?> _imageFiles = new(StringComparer.OrdinalIgnoreCase);
 
   public RhinoMaterialUnpacker(ILogger<RhinoMaterialUnpacker> logger)
   {
@@ -70,6 +99,7 @@ public class RhinoMaterialUnpacker
         {
           newRenderMaterial.objects.Add(objectId);
           RenderMaterialProxies[renderMaterialId] = newRenderMaterial;
+          Sources[renderMaterialId] = (renderMaterial, material);
         }
       }
     }
@@ -173,6 +203,130 @@ public class RhinoMaterialUnpacker
     }
 
     return RenderMaterialProxies.Values.ToList();
+  }
+
+  /// <summary>
+  /// Reads the image textures of every material <see cref="UnpackRenderMaterials"/> collected. A material is returned
+  /// only when its base colour texture is a PNG or JPEG file that can be read; roughness and metalness are optional.
+  /// Call after <see cref="UnpackRenderMaterials"/>, on the Rhino main thread.
+  /// </summary>
+  internal List<RhinoTexturedMaterial> UnpackTexturedMaterials()
+  {
+    var result = new List<RhinoTexturedMaterial>();
+    foreach (var source in Sources)
+    {
+      string key = source.Key;
+      try
+      {
+        PhysicallyBasedMaterial? pbr = ToPhysicallyBased(source.Value.Render, source.Value.Plain);
+        if (pbr is null)
+        {
+          continue;
+        }
+        // A material that is not physically based keeps its colour image in the bitmap slot.
+        Texture? diffuseTexture =
+          pbr.GetTexture(TextureType.PBR_BaseColor) ?? pbr.Material.GetTexture(TextureType.Bitmap);
+        RhinoTexture? diffuse = ReadTexture(diffuseTexture, key, "base colour");
+        if (diffuse is null)
+        {
+          if (diffuseTexture is null && pbr.GetTextures().Length > 0)
+          {
+            _logger.LogInformation("Skipped the textures of '{Material}': it has no base colour texture", key);
+          }
+          continue;
+        }
+        result.Add(
+          new RhinoTexturedMaterial(
+            key,
+            RenderMaterialProxies[key].value.name,
+            diffuse,
+            ReadTexture(pbr.GetTexture(TextureType.PBR_Roughness), key, "roughness"),
+            ReadTexture(pbr.GetTexture(TextureType.PBR_Metallic), key, "metalness")
+          )
+        );
+      }
+      catch (Exception ex) when (!ex.IsFatal())
+      {
+        _logger.LogError(ex, "Failed to unpack textures from Rhino material {Material}", key);
+      }
+    }
+    return result;
+  }
+
+  private static PhysicallyBasedMaterial? ToPhysicallyBased(RenderMaterial? renderMaterial, Material? material)
+  {
+    if (renderMaterial is not null)
+    {
+      return renderMaterial.ConvertToPhysicallyBased(RenderTexture.TextureGeneration.Allow);
+    }
+    if (material is null)
+    {
+      return null;
+    }
+    if (material.IsPhysicallyBased)
+    {
+      return material.PhysicallyBased;
+    }
+    Material copy = new();
+    copy.CopyFrom(material);
+    copy.ToPhysicallyBased();
+    return copy.PhysicallyBased;
+  }
+
+  private RhinoTexture? ReadTexture(Texture? texture, string materialKey, string slot)
+  {
+    if (texture is null || !texture.Enabled)
+    {
+      return null;
+    }
+    string? path = texture.FileReference?.FullPath;
+    if (path is not { Length: > 0 })
+    {
+      path = texture.FileName;
+    }
+    if (path is not { Length: > 0 })
+    {
+      _logger.LogWarning("Skipped the {Slot} texture of '{Material}': it has no image file", slot, materialKey);
+      return null;
+    }
+    string? mimeType = Path.GetExtension(path).ToLowerInvariant() switch
+    {
+      ".png" => "image/png",
+      ".jpg" or ".jpeg" => "image/jpeg",
+      _ => null,
+    };
+    if (mimeType is null)
+    {
+      _logger.LogWarning(
+        "Skipped the {Slot} texture of '{Material}': {File} is not a PNG or JPEG",
+        slot,
+        materialKey,
+        Path.GetFileName(path)
+      );
+      return null;
+    }
+    if (!_imageFiles.TryGetValue(path, out byte[]? content))
+    {
+      content = File.Exists(path) ? File.ReadAllBytes(path) : null;
+      _imageFiles[path] = content;
+    }
+    if (content is null || content.Length == 0)
+    {
+      _logger.LogWarning("Skipped the {Slot} texture of '{Material}': {File} was not found", slot, materialKey, path);
+      return null;
+    }
+
+    // Rhino's uvw transform is a 4x4 on (u, v, w, 1); w plays no part in a 2d image lookup.
+    var uvw = texture.UvwTransform;
+    double[] transform = [uvw.M00, uvw.M01, uvw.M03, uvw.M10, uvw.M11, uvw.M13, 0, 0, 1];
+    return new RhinoTexture(
+      content,
+      mimeType,
+      transform,
+      texture.WrapU == TextureUvwWrapping.Clamp,
+      texture.WrapV == TextureUvwWrapping.Clamp,
+      texture.MappingChannelId
+    );
   }
 
   // converts a rhino material to a rhino render material
