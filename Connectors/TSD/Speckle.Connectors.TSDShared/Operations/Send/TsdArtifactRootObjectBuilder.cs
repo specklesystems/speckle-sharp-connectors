@@ -36,6 +36,7 @@ internal sealed class TsdArtifactRootObjectBuilder : IArtifactRootObjectBuilder<
   private readonly ITSDApplicationService _applicationService;
   private readonly TsdEntitySnapshotBuilder _snapshotBuilder;
   private readonly TsdAnalysisResultsExtractor _analysisResultsExtractor;
+  private readonly TsdDesignResultsExtractor _designResultsExtractor;
   private readonly TsdConversionSettings _conversionSettings;
   private readonly ExtrusionFallbackTracker _extrusionFallbacks;
   private readonly IThreadContext _threadContext;
@@ -47,6 +48,7 @@ internal sealed class TsdArtifactRootObjectBuilder : IArtifactRootObjectBuilder<
     ITSDApplicationService applicationService,
     TsdEntitySnapshotBuilder snapshotBuilder,
     TsdAnalysisResultsExtractor analysisResultsExtractor,
+    TsdDesignResultsExtractor designResultsExtractor,
     TsdConversionSettings conversionSettings,
     ExtrusionFallbackTracker extrusionFallbacks,
     IThreadContext threadContext,
@@ -58,6 +60,7 @@ internal sealed class TsdArtifactRootObjectBuilder : IArtifactRootObjectBuilder<
     _applicationService = applicationService;
     _snapshotBuilder = snapshotBuilder;
     _analysisResultsExtractor = analysisResultsExtractor;
+    _designResultsExtractor = designResultsExtractor;
     _conversionSettings = conversionSettings;
     _extrusionFallbacks = extrusionFallbacks;
     _threadContext = threadContext;
@@ -192,11 +195,24 @@ internal sealed class TsdArtifactRootObjectBuilder : IArtifactRootObjectBuilder<
         .ConfigureAwait(false);
     }
 
-    List<StructuralResultRow> resultRows;
-    using (session.Phase("Analysis results"))
+    var resultRows = new List<StructuralResultRow>();
+    var sentIds = collected.Select(c => c.ApplicationId).ToHashSet(StringComparer.Ordinal);
+    var resultTypes = _conversionSettings.SelectedResultTypes;
+    if (resultTypes.Any(type => type != TsdResultsKeys.DESIGN_RESULTS))
     {
-      var sentIds = collected.Select(c => c.ApplicationId).ToHashSet(StringComparer.Ordinal);
-      resultRows = await ExtractResultRowsAsync(modelUnits, sentIds, session, cancellationToken).ConfigureAwait(false);
+      using (session.Phase("Analysis results"))
+      {
+        resultRows.AddRange(
+          await ExtractResultRowsAsync(modelUnits, sentIds, session, cancellationToken).ConfigureAwait(false)
+        );
+      }
+    }
+    if (resultTypes.Contains(TsdResultsKeys.DESIGN_RESULTS))
+    {
+      using (session.Phase("Design results"))
+      {
+        resultRows.AddRange(await ExtractDesignRowsAsync(sentIds, session, cancellationToken).ConfigureAwait(false));
+      }
     }
 
     return new CollectedModel(modelUnits.SpeckleUnits, collected, relations, resultRows, results);
@@ -544,9 +560,11 @@ internal sealed class TsdArtifactRootObjectBuilder : IArtifactRootObjectBuilder<
             p.ResultType,
             p.LoadCase,
             p.Component,
+            null,
             p.Station,
             null,
-            value
+            value,
+            null
           )
         );
       }
@@ -562,6 +580,41 @@ internal sealed class TsdArtifactRootObjectBuilder : IArtifactRootObjectBuilder<
       );
     }
     return rows;
+  }
+
+  private async Task<List<StructuralResultRow>> ExtractDesignRowsAsync(
+    IReadOnlySet<string> sentIds,
+    ArtefactSessionLog session,
+    CancellationToken cancellationToken
+  )
+  {
+    List<TsdDesignResultRow> designRows;
+    try
+    {
+      designRows = await _designResultsExtractor.ExtractAsync(sentIds, cancellationToken).ConfigureAwait(false);
+    }
+    catch (Exception ex) when (!ex.IsFatal())
+    {
+      _logger.LogWarning(ex, "TSD design result extraction skipped");
+      session.RecordObject("design-results", "DesignResults", Status.WARNING, ex.Message, 0);
+      return new List<StructuralResultRow>();
+    }
+
+    session.SetStat("designResultRows", designRows.Count);
+    return designRows
+      .Select(r => new StructuralResultRow(
+        r.ObjectAppId,
+        null,
+        r.ResultType,
+        r.Check,
+        r.Component,
+        r.Position,
+        null,
+        null,
+        r.Value,
+        r.ValueText
+      ))
+      .ToList();
   }
 
   private static void WalkResult(
@@ -677,9 +730,11 @@ internal sealed class TsdArtifactRootObjectBuilder : IArtifactRootObjectBuilder<
           ResultType: r.ResultType,
           LoadCase: r.LoadCase,
           Component: r.Component,
+          PositionLabel: r.PositionLabel,
           Station: r.Station,
           Step: r.Step,
-          Value: r.Value
+          Value: r.Value,
+          ValueText: r.ValueText
         )
       );
     }
@@ -805,9 +860,11 @@ internal sealed class TsdArtifactRootObjectBuilder : IArtifactRootObjectBuilder<
     string ResultType,
     string LoadCase,
     string Component,
+    string? PositionLabel,
     double? Station,
     int? Step,
-    double? Value
+    double? Value,
+    string? ValueText
   );
 
   private sealed record CollectedObject(string ApplicationId, string Type, TsdObject Object);

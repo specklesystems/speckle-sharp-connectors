@@ -37,6 +37,7 @@ public sealed class TsdAnalysisResultsExtractor
     CancellationToken cancellationToken
   )
   {
+    selectedResultTypes = selectedResultTypes.Where(type => type != TsdResultsKeys.DESIGN_RESULTS).ToList();
     if (selectedLoadings.Count == 0 || selectedResultTypes.Count == 0)
     {
       return null;

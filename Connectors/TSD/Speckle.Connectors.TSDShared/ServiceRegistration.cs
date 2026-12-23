@@ -66,6 +66,7 @@ internal static class ServiceRegistration
     services.AddScoped<TsdWallLineForceResultsExtractor>();
     services.AddScoped<TsdResultsExtractorFactory>();
     services.AddScoped<TsdAnalysisResultsExtractor>();
+    services.AddScoped<TsdDesignResultsExtractor>();
     services.AddScoped<TsdEntitySnapshotBuilder>();
     services.AddScoped<TsdSendCollectionManager>();
     services.AddScoped<IRootObjectBuilder<IEntity>, TsdRootObjectBuilder>();
