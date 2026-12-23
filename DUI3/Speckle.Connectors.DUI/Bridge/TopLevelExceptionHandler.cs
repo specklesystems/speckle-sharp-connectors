@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Speckle.InterfaceGenerator;
 using Speckle.Sdk;
+using Speckle.Sdk.Credentials;
 
 namespace Speckle.Connectors.DUI.Bridge;
 
@@ -29,6 +30,17 @@ public sealed class TopLevelExceptionHandler : ITopLevelExceptionHandler
   {
     _logger = logger;
   }
+
+  /// <summary>
+  /// A cancelled operation and a sign-in that did not complete are mostly things the user did.
+  /// A request that timed out and a sign-in the server broke arrive as the same types, so both stay visible as warnings.
+  /// </summary>
+  private static LogLevel GetLevel(Exception ex) =>
+    ex switch
+    {
+      OperationCanceledException or AuthFlowException => LogLevel.Warning,
+      _ => LogLevel.Error,
+    };
 
   /// <summary>
   /// Invokes the given <paramref name="function"/> within a <see langword="try"/>/<see langword="catch"/> block,
@@ -62,7 +74,7 @@ public sealed class TopLevelExceptionHandler : ITopLevelExceptionHandler
     }
     catch (Exception ex) when (!ex.IsFatal())
     {
-      _logger.LogError(ex, UNHANDLED_LOGGER_TEMPLATE);
+      _logger.Log(GetLevel(ex), ex, UNHANDLED_LOGGER_TEMPLATE);
       // _eventAggregator.GetEvent<ExceptionEvent>().PublishAsync(ex).Wait();
       return new(ex);
     }
@@ -100,7 +112,7 @@ public sealed class TopLevelExceptionHandler : ITopLevelExceptionHandler
       }
       catch (Exception ex) when (!ex.IsFatal())
       {
-        _logger.LogError(ex, UNHANDLED_LOGGER_TEMPLATE);
+        _logger.Log(GetLevel(ex), ex, UNHANDLED_LOGGER_TEMPLATE);
         // await _eventAggregator.GetEvent<ExceptionEvent>().PublishAsync(ex);
         return new(ex);
       }
