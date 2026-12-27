@@ -195,6 +195,7 @@
         <Project Path="Sdk\Speckle.Common.MeshTriangulation\Speckle.Common.MeshTriangulation.csproj" />
         <Project Path="Sdk\Speckle.Common.StructuralExtrusion\Speckle.Common.StructuralExtrusion.csproj" />
         <Project Path="Sdk\Speckle.Connectors.Common.Tests\Speckle.Connectors.Common.Tests.csproj" />
+        <Project Path="Sdk\Speckle.Connectors.HostUnits.Tests\Speckle.Connectors.HostUnits.Tests.csproj" />
         <Project Path="Sdk\Speckle.Connectors.Common\Speckle.Connectors.Common.csproj" />
         <Project Path="Sdk\Speckle.Connectors.Logging\Speckle.Connectors.Logging.csproj" />
         <Project Path="Sdk\Speckle.Converters.Common.Tests\Speckle.Converters.Common.Tests.csproj" />
